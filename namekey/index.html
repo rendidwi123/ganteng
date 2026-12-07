@@ -36,7 +36,7 @@
 <body>
 <div class="wrap">
   <h1>BUAT NAMAMU</h1>
-  <span class="brand">NAME KEYCHAIN 3D</span>
+  <span class="brand">MILITARY NAME TAG 3D</span>
 
   <div class="tabs">
     <button class="tab on" data-tab="settings">Pengaturan</button>
@@ -47,6 +47,7 @@
     <div class="card"><label for="name">Nama</label><input type="text" id="name" value="Ethan" maxlength="14" autocomplete="off"></div>
     <div class="card"><label for="font">Font</label>
       <select id="font">
+        <option value="stencil">Militer (Stencil)</option>
         <option value="basic">Basic</option>
         <option value="elegant">Elegant</option>
         <option value="super">Super</option>
@@ -54,15 +55,19 @@
         <option value="clean">Clean</option>
       </select>
     </div>
+    <div class="card"><label for="theme">Tema warna</label>
+      <select id="theme"><option value="desert">Desert (cokelat / krem)</option><option value="od">Hijau OD</option><option value="black">Hitam taktis</option><option value="navy">Navy</option><option value="video">Biru-putih (seperti video)</option></select></div>
     <div class="card"><label>Warna bawah / atas</label>
       <div class="row"><input type="color" id="c1" value="#ececec"><input type="color" id="c2" value="#4a63d8"><span class="note" style="margin:0">Pergantian warna di ketinggian layer yang dipilih</span></div>
     </div>
   </div>
 
   <div class="panel" id="advanced">
+    <div class="card"><label>Jarak huruf</label><div class="row"><input type="range" id="spacing" min="-0.4" max="1.5" step="0.1" value="-0.1"><output id="o_spacing"></output></div></div>
+    <div class="card"><label for="shape">Bentuk pangkal gantungan</label><select id="shape"><option value="star">Bintang</option><option value="round">Bulat</option></select></div>
     <div class="card"><label>Tinggi huruf</label><div class="row"><input type="range" id="size" min="8" max="30" step="1" value="14"><output id="o_size"></output></div></div>
-    <div class="card"><label>Ketebalan total</label><div class="row"><input type="range" id="depth" min="2" max="14" step="0.5" value="6"><output id="o_depth"></output></div></div>
-    <div class="card"><label>Ketinggian ganti warna</label><div class="row"><input type="range" id="split" min="0" max="14" step="0.2" value="3"><output id="o_split"></output></div></div>
+    <div class="card"><label>Ketebalan total</label><div class="row"><input type="range" id="depth" min="2" max="14" step="0.5" value="8"><output id="o_depth"></output></div></div>
+    <div class="card"><label>Ketinggian ganti warna</label><div class="row"><input type="range" id="split" min="0" max="14" step="0.2" value="4"><output id="o_split"></output></div></div>
     <div class="card"><label>Bevel (sudut membulat)</label><div class="row"><input type="range" id="bevel" min="0" max="1.2" step="0.1" value="0.4"><output id="o_bevel"></output></div></div>
     <div class="card"><label class="check"><input type="checkbox" id="bar" checked> Pelat tipis penghubung huruf</label></div>
     <div class="card"><label class="check"><input type="checkbox" id="caps" checked> Huruf kapital</label></div>
