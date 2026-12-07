@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Name Keychain 3D → STL</title>
+<style>
+  :root { --ink:#1d2530; --mute:#6b7685; --line:#dfe4ea; --accent:#12a58a; --bg:#f4f6f8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 24px 16px 40px; }
+  h1 { font-size: 13px; letter-spacing: .25em; font-weight: 400; text-align:center; margin:0 0 10px; color:var(--mute); }
+  .brand { display:block; margin:0 auto 20px; padding:6px 22px; border:3px double #b9c0c9; background:#fff; font-size:26px; font-weight:800; letter-spacing:-.5px; text-align:center; width:max-content; }
+  .tabs { display:flex; gap:20px; border-bottom:1px solid var(--line); margin-bottom:16px; }
+  .tab { background:none; border:0; padding:10px 2px; font:inherit; font-size:14px; color:var(--mute); cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-1px; }
+  .tab.on { color:var(--ink); border-color:var(--accent); }
+  .panel { display:none; } .panel.on { display:block; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:12px; }
+  label { display:block; font-size:13px; font-weight:600; margin-bottom:6px; }
+  input[type=text], select { width:100%; padding:9px 10px; font:inherit; font-size:14px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  input[type=text]:focus, select:focus { outline:2px solid var(--accent); outline-offset:-1px; }
+  .row { display:flex; align-items:center; gap:10px; }
+  .row input[type=range] { flex:1; accent-color: var(--accent); }
+  .row output { width:56px; text-align:right; font-size:13px; color:var(--mute); font-variant-numeric: tabular-nums; }
+  .row input[type=color] { width:44px; height:32px; border:1px solid var(--line); border-radius:6px; padding:2px; background:#fff; }
+  .check { display:flex; align-items:center; gap:8px; font-size:14px; font-weight:500; margin:0; }
+  #view { width:100%; height:320px; background:linear-gradient(#fff,#eef1f4); border:1px solid var(--line); border-radius:8px; position:relative; overflow:hidden; touch-action:none; }
+  #view canvas { display:block; width:100%; height:100%; }
+  #dims { position:absolute; left:10px; bottom:8px; font-size:12px; color:var(--mute); }
+  #hint { position:absolute; right:10px; bottom:8px; font-size:11px; color:var(--mute); }
+  .dl { width:100%; margin-top:12px; padding:12px; border:0; border-radius:6px; background:var(--accent); color:#fff; font:inherit; font-weight:600; font-size:15px; cursor:pointer; }
+  .dl:hover { filter:brightness(.95); }
+  .note { font-size:12px; color:var(--mute); margin:8px 2px 0; line-height:1.5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>BUAT NAMAMU</h1>
+  <span class="brand">NAME KEYCHAIN 3D</span>
+
+  <div class="tabs">
+    <button class="tab on" data-tab="settings">Pengaturan</button>
+    <button class="tab" data-tab="advanced">Lanjutan</button>
+  </div>
+
+  <div class="panel on" id="settings">
+    <div class="card"><label for="name">Nama</label><input type="text" id="name" value="Ethan" maxlength="14" autocomplete="off"></div>
+    <div class="card"><label for="font">Font</label>
+      <select id="font">
+        <option value="basic">Basic</option>
+        <option value="elegant">Elegant</option>
+        <option value="super">Super</option>
+        <option value="playful">Playful</option>
+        <option value="clean">Clean</option>
+      </select>
+    </div>
+    <div class="card"><label>Warna bawah / atas</label>
+      <div class="row"><input type="color" id="c1" value="#ececec"><input type="color" id="c2" value="#4a63d8"><span class="note" style="margin:0">Pergantian warna di ketinggian layer yang dipilih</span></div>
+    </div>
+  </div>
+
+  <div class="panel" id="advanced">
+    <div class="card"><label>Tinggi huruf</label><div class="row"><input type="range" id="size" min="8" max="30" step="1" value="14"><output id="o_size"></output></div></div>
+    <div class="card"><label>Ketebalan total</label><div class="row"><input type="range" id="depth" min="2" max="14" step="0.5" value="6"><output id="o_depth"></output></div></div>
+    <div class="card"><label>Ketinggian ganti warna</label><div class="row"><input type="range" id="split" min="0" max="14" step="0.2" value="3"><output id="o_split"></output></div></div>
+    <div class="card"><label>Bevel (sudut membulat)</label><div class="row"><input type="range" id="bevel" min="0" max="1.2" step="0.1" value="0.4"><output id="o_bevel"></output></div></div>
+    <div class="card"><label class="check"><input type="checkbox" id="bar" checked> Pelat tipis penghubung huruf</label></div>
+    <div class="card"><label class="check"><input type="checkbox" id="caps" checked> Huruf kapital</label></div>
+    <div class="card"><label class="check"><input type="checkbox" id="ring" checked> Lubang gantungan</label>
+      <div class="row" style="margin-top:8px"><input type="range" id="ringd" min="8" max="20" step="0.5" value="11"><output id="o_ringd"></output></div></div>
+  </div>
+
+  <div id="view"><div id="dims"></div><div id="hint">seret = putar · scroll = zoom</div></div>
+  <button class="dl" id="dl">Unduh STL</button>
+  <p class="note">Satuan milimeter, posisi rebah dengan dasar di Z=0 (siap slice). Untuk dua warna, atur pergantian filamen di slicer pada ketinggian yang tertera di “Ketinggian ganti warna”.</p>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
