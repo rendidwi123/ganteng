@@ -7,6 +7,7 @@ import { buildStencil } from './stencil.js';
 import { parseFont, buildOT } from './otfont.js';
 import { ACC, buildAccessory, tabGeometry } from './accessories.js';
 import ClipperLib from './vendor/clipper.module.js';
+import { checkProof } from './ocr.js';
 import { THREE_FONTS, TTF_FONTS } from './fontdata.js';
 
 const $ = id => document.getElementById(id);
@@ -259,9 +260,30 @@ const say = (msg, ok) => { const el = $('status'); el.textContent = msg; el.styl
 
 // ---- pemesanan: data pemesan + bukti pembayaran -> Telegram pemilik ----
 const MAX_PROOF = 5 * 1024 * 1024;
+let ocr = { state: 'idle', success: false }, ocrSeq = 0;
 function orderReady() {
   const f = $('proof').files[0];
-  return $('fullname').value.trim() && $('cohort').value.trim() && $('name').value.trim() && f && f.type.startsWith('image/') && f.size <= MAX_PROOF;
+  const proofOk = ocr.state === 'ok' || (ocr.state === 'fail' && $('manual').checked);
+  return $('fullname').value.trim() && $('cohort').value.trim() && $('name').value.trim() && f && f.type.startsWith('image/') && f.size <= MAX_PROOF && proofOk;
+}
+function renderOcr() {
+  const el = $('ocrstatus'), wrap = $('manualwrap');
+  const set = (t, c) => { el.textContent = t; el.style.color = c || ''; };
+  wrap.hidden = ocr.state !== 'fail';
+  if (ocr.state === 'reading') set('Membaca bukti pembayaran…');
+  else if (ocr.state === 'ok') set('✓ Nominal Rp 12.000 terbaca' + (ocr.success ? ' dan status berhasil terdeteksi.' : '.'), '#12a58a');
+  else if (ocr.state === 'fail') set(ocr.reason === 'unavailable' ? 'Pembacaan otomatis tidak tersedia di perangkat ini.' : 'Nominal Rp 12.000 tidak terbaca di gambar. Gunakan screenshot yang jelas dan memperlihatkan nominalnya.', '#c0392b');
+  else set('');
+  $('order').disabled = !orderReady();
+}
+async function runOcr() {
+  const f = $('proof').files[0], my = ++ocrSeq;
+  $('manual').checked = false;
+  if (!f || !f.type.startsWith('image/') || f.size > MAX_PROOF) { ocr = { state: 'idle', success: false }; return renderOcr(); }
+  ocr = { state: 'reading', success: false }; renderOcr();
+  const r = await checkProof(f);
+  if (my !== ocrSeq) return;          // gambar sudah diganti
+  ocr = r; renderOcr();
 }
 function refreshOrder() {
   const f = $('proof').files[0];
@@ -274,7 +296,8 @@ function refreshOrder() {
   $('order').disabled = !orderReady();
 }
 ['fullname', 'cohort', 'name'].forEach(id => $(id).addEventListener('input', refreshOrder));
-$('proof').addEventListener('change', refreshOrder);
+$('proof').addEventListener('change', () => { refreshOrder(); runOcr(); });
+$('manual').addEventListener('change', refreshOrder);
 
 $('order').addEventListener('click', async () => {
   if (!orderReady()) return;
@@ -282,7 +305,7 @@ $('order').addEventListener('click', async () => {
   const fd = new FormData();
   fd.set('nama', $('fullname').value.trim()); fd.set('cohort', $('cohort').value.trim());
   fd.set('name', s.safe); fd.set('stl', s.blob, s.filename); fd.set('proof', $('proof').files[0]);
-  fd.set('warna', $('theme').value); fd.set('website', $('website').value);
+  fd.set('warna', $('theme').value); fd.set('cek', ocr.state === 'ok' ? (ocr.success ? 'ok_success' : 'ok') : 'manual'); fd.set('website', $('website').value);
   $('order').disabled = true; say('Mengirim pesanan…');
   try {
     const r = await fetch('api/send', { method: 'POST', body: fd });

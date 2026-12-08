@@ -96,11 +96,13 @@
     <label for="proof" style="margin-top:10px">Bukti pembayaran (gambar)</label>
     <input type="file" id="proof" accept="image/*" style="font-size:13px">
     <img id="proofprev" alt="Pratinjau bukti pembayaran" hidden style="max-width:100%;max-height:180px;margin-top:8px;border:1px solid var(--line);border-radius:6px">
+    <p class="note" id="ocrstatus" aria-live="polite" style="margin-top:8px"></p>
+    <label class="check" id="manualwrap" hidden style="margin-top:6px"><input type="checkbox" id="manual"> Nominal sudah benar, kirim untuk diperiksa manual</label>
   </div>
 
   <button class="dl" id="order" disabled>PESAN SEKARANG</button>
   <p class="note" id="status" aria-live="polite"></p>
-  <p class="note">Tombol aktif setelah nama gantungan, nama lengkap, cohort, dan bukti pembayaran terisi.</p>
+  <p class="note">Tombol aktif setelah nama gantungan, nama lengkap, cohort terisi dan nominal Rp 12.000 terbaca di bukti pembayaran.</p>
   <p class="note">Satuan milimeter, rebah dengan dasar di Z=0 (siap slice). Untuk dua warna, ganti filamen di slicer pada ketinggian <b>5 mm</b>.</p>
 </div>
 <script type="module" src="app.js"></script>

@@ -35,7 +35,13 @@ Tombol **PESAN SEKARANG** baru aktif setelah semuanya terisi. Telegram Anda mene
 1. Foto bukti pembayaran, dengan keterangan `Nama Lengkap`, `Cohort`, `Bukti Pembayaran (Rp 12.000)`
 2. File `.stl`, dengan keterangan `Nama Lengkap`, `Cohort`, `File STL`
 
-Aplikasi **tidak memeriksa** keaslian atau nominal bukti; Anda yang memeriksanya di Telegram.
+### Cek nominal otomatis (OCR)
+Bukti dibaca di browser pelanggan (Tesseract, berkas ada di `ocr/`, tanpa layanan luar). Tombol aktif bila
+teks "12.000" terbaca; bila tidak terbaca, pelanggan boleh mencentang "kirim untuk diperiksa manual".
+Keterangan di Telegram menandai hasilnya: `Cek otomatis: nominal Rp 12.000 terbaca ✓` atau `⚠ ... periksa manual`.
+
+**Batas penting:** ini hanya penyaring. Gambar bukti yang diedit tetap bisa lolos, dan hasil cek berasal dari
+browser pelanggan sehingga bisa dipalsukan. Untuk verifikasi yang pasti, pakai QRIS dinamis dari payment gateway.
 
 ## Catatan
 - Font berlisensi pribadi/All Rights Reserved ikut terunggah ke web publik. Batasi akses atau ganti font

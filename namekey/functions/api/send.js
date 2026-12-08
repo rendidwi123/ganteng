@@ -1,6 +1,11 @@
 // Menerima pesanan (nama lengkap, cohort, bukti pembayaran, file STL) lalu meneruskannya ke Telegram pemilik.
 // Rahasia di Environment Variables (BUKAN di kode): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
 const MAX_BYTES = 5 * 1024 * 1024;
+const CEK = {
+  ok: 'Cek otomatis: nominal Rp 12.000 terbaca ✓',
+  ok_success: 'Cek otomatis: nominal Rp 12.000 terbaca ✓ (kata "berhasil" terdeteksi)',
+  manual: '⚠ Cek otomatis: nominal TIDAK terbaca, periksa manual',
+};
 const WARNA = { bw: 'Hitam (bawah) + Putih (atas)', wb: 'Putih (bawah) + Hitam (atas)' };
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json' } });
 const clean = (s, n) => String(s || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -44,6 +49,8 @@ export async function onRequestPost({ request, env }) {
   const warna = WARNA[String(warnaKey)];
   if (!warna) return json({ error: 'Warna tidak valid.' }, 400);
 
+  const cek = CEK[String(form.get('cek'))] || CEK.manual;   // nilai tak dikenal dianggap belum terverifikasi
+
   const stl = form.get('stl'), proof = form.get('proof');
   if (!stl || typeof stl === 'string' || stl.size === 0 || stl.size > MAX_BYTES) return json({ error: 'File STL tidak valid (maks. 5 MB).' }, 400);
   if (!proof || typeof proof === 'string' || proof.size === 0) return json({ error: 'Bukti pembayaran wajib diunggah.' }, 400);
@@ -58,8 +65,8 @@ export async function onRequestPost({ request, env }) {
   // 1) bukti pembayaran (foto agar langsung terlihat), 2) file STL
   const proofFile = new File([proofBytes], `bukti-pembayaran.${kind.ext}`, { type: kind.ext === 'jpg' ? 'image/jpeg' : kind.ext === 'png' ? 'image/png' : 'image/webp' });
   const e1 = kind.photo
-    ? await tg(token, 'sendPhoto', { chat_id: chat, photo: proofFile, caption: `${head}\nBukti Pembayaran (Rp 12.000)` })
-    : await tg(token, 'sendDocument', { chat_id: chat, document: proofFile, caption: `${head}\nBukti Pembayaran (Rp 12.000)` });
+    ? await tg(token, 'sendPhoto', { chat_id: chat, photo: proofFile, caption: `${head}\nBukti Pembayaran (Rp 12.000)\n${cek}` })
+    : await tg(token, 'sendDocument', { chat_id: chat, document: proofFile, caption: `${head}\nBukti Pembayaran (Rp 12.000)\n${cek}` });
   if (e1) return e1;
   const e2 = await tg(token, 'sendDocument', { chat_id: chat, document: new File([await stl.arrayBuffer()], `${model}.stl`, { type: 'model/stl' }), caption: `${head}\nFile STL: ${model}` });
   if (e2) return e2;
