@@ -6,6 +6,7 @@ import { STLExporter } from './vendor/STLExporter.js';
 import { buildStencil } from './stencil.js';
 import { parseFont, buildOT } from './otfont.js';
 import { ACC, buildAccessory } from './accessories.js';
+import { THREE_FONTS, TTF_FONTS } from './fontdata.js';
 
 const $ = id => document.getElementById(id);
 
@@ -20,12 +21,12 @@ const FONTS = {
 };
 const fontCache = {};
 const loader = new FontLoader();
+const b64ToBuf = b64 => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; };
 function loadFont(key) {
   const f = FONTS[key];
   if (!fontCache[key]) {
-    if (f.kind === 'three') fontCache[key] = fetch(`vendor/fonts/${f.file}.typeface.json`).then(r => r.json()).then(j => loader.parse(j));
-    else if (f.kind === 'ot') fontCache[key] = f.buf ? Promise.resolve(parseFont(f.buf))
-      : fetch(`fonts/${f.file}`).then(r => r.arrayBuffer()).then(parseFont);
+    if (f.kind === 'three') fontCache[key] = Promise.resolve(loader.parse(THREE_FONTS[key]));
+    else if (f.kind === 'ot') fontCache[key] = Promise.resolve(parseFont(f.buf || b64ToBuf(f.b64)));
   }
   return fontCache[key];
 }
@@ -37,9 +38,7 @@ function fillFontMenu() {
   for (const k in FONTS) addFontOption(k, FONTS[k].label);
 }
 fillFontMenu();
-fetch('fonts/manifest.json').then(r => r.ok ? r.json() : []).then(list => {
-  list.forEach((f, i) => { const k = 'ot_' + i; FONTS[k] = { label: f.name, kind: 'ot', file: f.file, bevelScale: 1 }; addFontOption(k, f.name); });
-}).catch(() => {});
+TTF_FONTS.forEach((f, i) => { const k = 'ot_' + i; FONTS[k] = { label: f.name, kind: 'ot', b64: f.b64, bevelScale: 1 }; addFontOption(k, f.name); });
 $('fontfile').addEventListener('change', async e => {
   for (const file of e.target.files) {
     try {
