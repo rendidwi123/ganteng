@@ -39,7 +39,9 @@ export async function onRequestPost({ request, env }) {
   if (!nama) return json({ error: 'Nama lengkap wajib diisi.' }, 400);
   if (!cohort) return json({ error: 'Cohort wajib diisi.' }, 400);
 
-  const warna = WARNA[String(form.get('warna'))];
+  const warnaKey = form.get('warna');
+  if (!warnaKey) return json({ error: 'Halaman Anda versi lama. Muat ulang halaman (tekan Ctrl+Shift+R, atau tutup lalu buka lagi) dan coba lagi.' }, 400);
+  const warna = WARNA[String(warnaKey)];
   if (!warna) return json({ error: 'Warna tidak valid.' }, 400);
 
   const stl = form.get('stl'), proof = form.get('proof');
