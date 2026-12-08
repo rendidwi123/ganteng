@@ -292,7 +292,7 @@ function refreshOrder() {
   else say('');
   const pv = $('proofprev');
   if (f && f.type.startsWith('image/')) { pv.src = URL.createObjectURL(f); pv.hidden = false; } else pv.hidden = true;
-  if ($('order').classList.contains('done')) { $('order').classList.remove('done'); $('order').textContent = 'PESAN SEKARANG'; }   // data diubah = pesanan baru
+  if ($('order').classList.contains('done')) { $('order').classList.remove('done'); $('order').textContent = 'PESAN SEKARANG'; $('fillhint').hidden = false; }   // data diubah = pesanan baru
   $('order').disabled = !orderReady();
 }
 ['fullname', 'cohort', 'name'].forEach(id => $(id).addEventListener('input', refreshOrder));
@@ -310,7 +310,7 @@ $('order').addEventListener('click', async () => {
   try {
     const r = await fetch('api/send', { method: 'POST', body: fd });
     if (r.ok) {
-      say('Pesanan terkonfirmasi ✓ Terima kasih! Kami akan segera memprosesnya.', true);
+      say('Mohon ditunggu maksimal 3 hari pengerjaan', true); $('fillhint').hidden = true;
       $('order').textContent = 'PESANAN TERKONFIRMASI'; $('order').classList.add('done');   // tetap nonaktif agar tidak terkirim dua kali
       return;
     }

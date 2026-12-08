@@ -7,6 +7,7 @@
 <style>
   :root { --ink:#1d2530; --mute:#6b7685; --line:#dfe4ea; --accent:#12a58a; --bg:#f4f6f8; }
   * { box-sizing: border-box; }
+  [hidden] { display:none !important; }
   body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
   .wrap { max-width: 520px; margin: 0 auto; padding: 24px 16px 40px; }
   h1 { font-size: 13px; letter-spacing: .25em; font-weight: 400; text-align:center; margin:0 0 10px; color:var(--mute); }
@@ -36,6 +37,7 @@
   .acc input[type=number] { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; font-size:13px; }
   .presets { flex-wrap:wrap; }
   .dl { width:100%; margin-top:12px; padding:12px; border:0; border-radius:6px; background:var(--accent); color:#fff; font:inherit; font-weight:600; font-size:15px; cursor:pointer; }
+  .hint { margin:14px 0 6px; font-size:13px; font-weight:600; color:#b45309; text-align:center; }
   .dl.done:disabled { background:#16a34a; color:#fff; cursor:default; }
   .dl:disabled { background:#b9c3cc; cursor:not-allowed; filter:none; }
   .qris { text-align:center; } .qris img { max-width:260px; width:100%; border:1px solid var(--line); border-radius:8px; }
@@ -63,6 +65,7 @@
     </div>
     <div class="card"><label for="theme">Warna</label>
       <select id="theme"><option value="bw">Hitam (bawah) + Putih (atas)</option><option value="wb">Putih (bawah) + Hitam (atas)</option></select>
+      <p class="note" style="margin:6px 0 0">Warna berbeda coming soon</p>
       <input type="color" id="c1" value="#1b1b1b" hidden><input type="color" id="c2" value="#f2f2f2" hidden></div>
     <div class="card"><label for="shape">Bentuk pangkal gantungan</label><select id="shape"><option value="star">Bintang</option><option value="bullet">Peluru</option><option value="shield">Tameng</option><option value="heart">Hati</option><option value="round">Bulat</option></select></div>
   </div>
@@ -83,6 +86,7 @@
   </div>
 
   <div id="view"><div id="dims"></div><div id="hint">seret = putar · scroll = zoom</div></div>
+  <p class="note" style="margin:8px 2px 0">Anda bisa menambahkan aksesoris di menu ‘Aksesoris’</p>
   <div class="card" style="margin-top:12px">
     <label for="fullname">Nama Lengkap</label><input type="text" id="fullname" maxlength="80" autocomplete="name" placeholder="Nama lengkap Anda">
     <label for="cohort" style="margin-top:10px">Cohort</label><input type="text" id="cohort" maxlength="40" placeholder="Cohort 4">
@@ -100,6 +104,7 @@
     <label class="check" id="manualwrap" hidden style="margin-top:6px"><input type="checkbox" id="manual"> Nominal sudah benar, kirim untuk diperiksa manual</label>
   </div>
 
+  <p class="hint" id="fillhint">Isi semua terlebih dahulu</p>
   <button class="dl" id="order" disabled>PESAN SEKARANG</button>
   <p class="note" id="status" aria-live="polite"></p>
   <p class="note">Tombol aktif setelah nama gantungan, nama lengkap, cohort terisi dan nominal Rp 12.000 terbaca di bukti pembayaran.</p>
