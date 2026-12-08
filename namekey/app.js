@@ -162,7 +162,7 @@ async function rebuild() {
 
   hardware.clear();
   if (p.ring) {
-    const Ri = Math.max(1.6, p.ringd * 0.18), overlap = 2, rd = Math.min(p.depth, 3);
+    const Ri = Math.max(1.6, p.ringd * 0.18), overlap = 2, rd = Math.min(p.depth, 5);
     const t = tabGeometry(p.shape, p.ringd, Ri, rd);
     t.geo.computeBoundingBox(); const tb = t.geo.boundingBox;
     const sx = overlap - tb.max.x, sy = H / 2 - (tb.min.y + tb.max.y) / 2;
@@ -232,14 +232,14 @@ function updateDims() {
 function readParams() {
   return {
     name: $('name').value.slice(0, 8), font: $('font').value, c1: $('c1').value, c2: $('c2').value,
-    size: 15, depth: 10, split: +$('split').value, bevel: +$('bevel').value,
+    size: 15, depth: 10, split: 5, bevel: +$('bevel').value,
     bar: true, spacing: +$('spacing').value, shape: $('shape').value, caps: $('caps').checked, ring: $('ring').checked, ringd: +$('ringd').value,
     fit: false,
   };
 }
 
 // ---- UI ----
-const units = { spacing: 'u', split: 'mm', bevel: 'mm', ringd: 'mm' };
+const units = { spacing: 'u', bevel: 'mm', ringd: 'mm' };
 for (const id in units) {
   const el = $(id), out = $('o_' + id);
   const upd = () => out.textContent = (+el.value).toFixed(1) + (units[id] === 'u' ? '' : ' ' + units[id]);
@@ -385,6 +385,7 @@ resize(); rebuild();
 $('theme').dispatchEvent(new Event('input'));
 window.__topView = () => { const bx = new THREE.Box3().setFromObject(model), c = bx.getCenter(new THREE.Vector3()); camera.position.set(c.x, c.y - 1, bx.getSize(new THREE.Vector3()).x * 1.05 + 10); controls.target.copy(c); controls.update(); };
 // diagnostik: jumlah bagian terpisah pada alas cetak (harus 1 agar semuanya menyatu)
+window.__zRanges = () => model.children.filter(m => !m.userData.dup).map(m => { m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox; return [+(b.max.x - b.min.x).toFixed(1), +(b.max.y - b.min.y).toFixed(1), +b.min.z.toFixed(2), +b.max.z.toFixed(2)]; });
 window.__components = () => {
   const comps = outerComponents(model.children.filter(m => !m.userData.dup).map(m => ({ geo: m.geometry, x: m.position.x, y: m.position.y })));
   window.__compBoxes = comps.map(c => { const xs = c.pts.map(v => v.X / 1000), ys = c.pts.map(v => v.Y / 1000); return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map(v => +v.toFixed(1)); });
