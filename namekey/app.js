@@ -27,7 +27,7 @@ function loadFont(key) {
   const f = FONTS[key];
   if (!fontCache[key]) {
     if (f.kind === 'three') fontCache[key] = Promise.resolve(loader.parse(THREE_FONTS[key]));
-    else if (f.kind === 'ot') fontCache[key] = Promise.resolve(parseFont(f.buf || b64ToBuf(f.b64)));
+    else if (f.kind === 'ot') fontCache[key] = Promise.resolve(parseFont(b64ToBuf(f.b64)));
   }
   return fontCache[key];
 }
@@ -40,16 +40,6 @@ function fillFontMenu() {
 }
 fillFontMenu();
 TTF_FONTS.forEach((f, i) => { const k = 'ot_' + i; FONTS[k] = { label: f.name, kind: 'ot', b64: f.b64, solid: f.solid, bevelScale: 1 }; addFontOption(k, f.name); });
-$('fontfile').addEventListener('change', async e => {
-  for (const file of e.target.files) {
-    try {
-      const buf = await file.arrayBuffer(); parseFont(buf.slice(0));
-      const k = 'up_' + Date.now(); FONTS[k] = { label: file.name.replace(/\.\w+$/, '') + ' (unggahan)', kind: 'ot', buf, bevelScale: 1 };
-      addFontOption(k, FONTS[k].label); $('font').value = k;
-    } catch { alert('File font tidak bisa dibaca: ' + file.name); }
-  }
-  e.target.value = ''; rebuild();
-});
 
 // ---- scene (Z-up, sama seperti printer 3D) ----
 const view = $('view');
@@ -291,7 +281,7 @@ $('order').addEventListener('click', async () => {
   const fd = new FormData();
   fd.set('nama', $('fullname').value.trim()); fd.set('cohort', $('cohort').value.trim());
   fd.set('name', s.safe); fd.set('stl', s.blob, s.filename); fd.set('proof', $('proof').files[0]);
-  fd.set('website', $('website').value);
+  fd.set('warna', $('theme').value); fd.set('website', $('website').value);
   $('order').disabled = true; say('Mengirim pesanan…');
   try {
     const r = await fetch('api/send', { method: 'POST', body: fd });

@@ -1,6 +1,7 @@
 // Menerima pesanan (nama lengkap, cohort, bukti pembayaran, file STL) lalu meneruskannya ke Telegram pemilik.
 // Rahasia di Environment Variables (BUKAN di kode): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
 const MAX_BYTES = 5 * 1024 * 1024;
+const WARNA = { bw: 'Hitam (bawah) + Putih (atas)', wb: 'Putih (bawah) + Hitam (atas)' };
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json' } });
 const clean = (s, n) => String(s || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 
@@ -38,6 +39,9 @@ export async function onRequestPost({ request, env }) {
   if (!nama) return json({ error: 'Nama lengkap wajib diisi.' }, 400);
   if (!cohort) return json({ error: 'Cohort wajib diisi.' }, 400);
 
+  const warna = WARNA[String(form.get('warna'))];
+  if (!warna) return json({ error: 'Warna tidak valid.' }, 400);
+
   const stl = form.get('stl'), proof = form.get('proof');
   if (!stl || typeof stl === 'string' || stl.size === 0 || stl.size > MAX_BYTES) return json({ error: 'File STL tidak valid (maks. 5 MB).' }, 400);
   if (!proof || typeof proof === 'string' || proof.size === 0) return json({ error: 'Bukti pembayaran wajib diunggah.' }, 400);
@@ -47,7 +51,7 @@ export async function onRequestPost({ request, env }) {
   if (!kind) return json({ error: 'Bukti pembayaran harus berupa gambar JPG, PNG, atau WebP.' }, 415);
 
   const model = clean(form.get('name'), 40).replace(/[^\w-]+/g, '_') || 'keychain';
-  const head = `Nama Lengkap: ${nama}\nCohort: ${cohort}`;
+  const head = `Nama Lengkap: ${nama}\nCohort: ${cohort}\nWarna: ${warna}`;
 
   // 1) bukti pembayaran (foto agar langsung terlihat), 2) file STL
   const proofFile = new File([proofBytes], `bukti-pembayaran.${kind.ext}`, { type: kind.ext === 'jpg' ? 'image/jpeg' : kind.ext === 'png' ? 'image/png' : 'image/webp' });
