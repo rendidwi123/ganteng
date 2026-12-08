@@ -256,7 +256,7 @@ function makeStl() {
   const safe = ($('name').value.trim().slice(0, 8) || 'name').replace(/[^\w-]+/g, '_');
   return { blob: new Blob([data], { type: 'model/stl' }), safe, filename: `${safe}_keychain.stl` };
 }
-const say = (msg, ok) => { const el = $('status'); el.textContent = msg; el.style.color = ok === false ? '#c0392b' : ok ? '#12a58a' : ''; };
+const say = (msg, ok) => { const el = $('status'); el.textContent = msg; el.style.setProperty('--c', ok === false ? '#dc2626' : ok ? '#16a34a' : '#2563eb'); };
 
 // ---- pemesanan: data pemesan + bukti pembayaran -> Telegram pemilik ----
 const MAX_PROOF = 5 * 1024 * 1024;

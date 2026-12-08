@@ -37,7 +37,9 @@
   .acc input[type=number] { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; font-size:13px; }
   .presets { flex-wrap:wrap; }
   .dl { width:100%; margin-top:12px; padding:12px; border:0; border-radius:6px; background:var(--accent); color:#fff; font:inherit; font-weight:600; font-size:15px; cursor:pointer; }
-  .hint { margin:14px 0 6px; font-size:13px; font-weight:600; color:#b45309; text-align:center; }
+  .callout { --c:#2563eb; margin:8px 0 0; padding:9px 12px; border-radius:8px; font-size:13px; font-weight:600; line-height:1.45; color:color-mix(in srgb, var(--c) 82%, #000); background:color-mix(in srgb, var(--c) 11%, #fff); border:1px solid color-mix(in srgb, var(--c) 40%, #fff); }
+  .callout:empty { display:none; }
+  .hint { text-align:center; margin:14px 0 8px; }
   .dl.done:disabled { background:#16a34a; color:#fff; cursor:default; }
   .dl:disabled { background:#b9c3cc; cursor:not-allowed; filter:none; }
   .qris { text-align:center; } .qris img { max-width:260px; width:100%; border:1px solid var(--line); border-radius:8px; }
@@ -65,7 +67,7 @@
     </div>
     <div class="card"><label for="theme">Warna</label>
       <select id="theme"><option value="bw">Hitam (bawah) + Putih (atas)</option><option value="wb">Putih (bawah) + Hitam (atas)</option></select>
-      <p class="note" style="margin:6px 0 0">Warna berbeda coming soon</p>
+      <p class="callout" style="--c:#7c3aed">Warna berbeda coming soon</p>
       <input type="color" id="c1" value="#1b1b1b" hidden><input type="color" id="c2" value="#f2f2f2" hidden></div>
     <div class="card"><label for="shape">Bentuk pangkal gantungan</label><select id="shape"><option value="star">Bintang</option><option value="bullet">Peluru</option><option value="shield">Tameng</option><option value="heart">Hati</option><option value="round">Bulat</option></select></div>
   </div>
@@ -86,7 +88,7 @@
   </div>
 
   <div id="view"><div id="dims"></div><div id="hint">seret = putar · scroll = zoom</div></div>
-  <p class="note" style="margin:8px 2px 0">Anda bisa menambahkan aksesoris di menu ‘Aksesoris’</p>
+  <p class="callout" style="--c:#ea580c">Anda bisa menambahkan aksesoris di menu ‘Aksesoris’</p>
   <div class="card" style="margin-top:12px">
     <label for="fullname">Nama Lengkap</label><input type="text" id="fullname" maxlength="80" autocomplete="name" placeholder="Nama lengkap Anda">
     <label for="cohort" style="margin-top:10px">Cohort</label><input type="text" id="cohort" maxlength="40" placeholder="Cohort 4">
@@ -104,11 +106,9 @@
     <label class="check" id="manualwrap" hidden style="margin-top:6px"><input type="checkbox" id="manual"> Nominal sudah benar, kirim untuk diperiksa manual</label>
   </div>
 
-  <p class="hint" id="fillhint">Isi semua terlebih dahulu</p>
+  <p class="callout hint" id="fillhint" style="--c:#d97706">Isi semua terlebih dahulu</p>
   <button class="dl" id="order" disabled>PESAN SEKARANG</button>
-  <p class="note" id="status" aria-live="polite"></p>
-  <p class="note">Tombol aktif setelah nama gantungan, nama lengkap, cohort terisi dan nominal Rp 12.000 terbaca di bukti pembayaran.</p>
-  <p class="note">Satuan milimeter, rebah dengan dasar di Z=0 (siap slice). Untuk dua warna, ganti filamen di slicer pada ketinggian <b>5 mm</b>.</p>
+  <p class="callout" id="status" aria-live="polite"></p>
 </div>
 <script type="module" src="app.js"></script>
 </body>
