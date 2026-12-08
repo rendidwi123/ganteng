@@ -13,7 +13,7 @@ for k, f in three.items():
 out.append('};\nexport const TTF_FONTS = [')
 for m in man:
     b = base64.b64encode(open(os.path.join(here, 'fonts', m['file']), 'rb').read()).decode()
-    out.append(f'  {{ name: {json.dumps(m["name"])}, b64: "{b}" }},')
+    out.append(f'  {{ name: {json.dumps(m["name"])}, solid: {m.get("solid", 0)}, b64: "{b}" }},')
 out.append('];\n')
 open(os.path.join(here, 'fontdata.js'), 'w').write('\n'.join(out))
 print('ok', os.path.getsize(os.path.join(here, 'fontdata.js')) // 1024, 'KB')

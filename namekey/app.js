@@ -38,7 +38,7 @@ function fillFontMenu() {
   for (const k in FONTS) addFontOption(k, FONTS[k].label);
 }
 fillFontMenu();
-TTF_FONTS.forEach((f, i) => { const k = 'ot_' + i; FONTS[k] = { label: f.name, kind: 'ot', b64: f.b64, bevelScale: 1 }; addFontOption(k, f.name); });
+TTF_FONTS.forEach((f, i) => { const k = 'ot_' + i; FONTS[k] = { label: f.name, kind: 'ot', b64: f.b64, solid: f.solid, bevelScale: 1 }; addFontOption(k, f.name); });
 $('fontfile').addEventListener('change', async e => {
   for (const file of e.target.files) {
     try {
@@ -101,7 +101,7 @@ async function rebuild() {
   const bev = FD.kind === 'stencil' ? 0 : p.bevel * FD.bevelScale;
   const bevOn = bev > 0;
   const tg = FD.kind === 'stencil' ? buildStencil(text, p.size, p.depth, p.spacing)
-    : FD.kind === 'ot' ? buildOT(font, text, p.size, p.depth, p.spacing, bev)
+    : FD.kind === 'ot' ? buildOT(font, text, p.size, p.depth, p.spacing, bev, FD.solid || 0)
     : new TextGeometry(text, {
         font, size: p.size, height: p.depth - 2 * bev, curveSegments: 8,
         bevelEnabled: bevOn, bevelThickness: bev, bevelSize: bev * 0.8, bevelSegments: 2,
@@ -182,14 +182,14 @@ function updateDims() {
 function readParams() {
   return {
     name: $('name').value.slice(0, 8), font: $('font').value, c1: $('c1').value, c2: $('c2').value,
-    size: +$('size').value, depth: +$('depth').value, split: +$('split').value, bevel: +$('bevel').value,
+    size: 15, depth: 10, split: +$('split').value, bevel: +$('bevel').value,
     bar: true, spacing: +$('spacing').value, shape: $('shape').value, caps: $('caps').checked, ring: $('ring').checked, ringd: +$('ringd').value,
     fit: false,
   };
 }
 
 // ---- UI ----
-const units = { spacing: 'u', size: 'mm', depth: 'mm', split: 'mm', bevel: 'mm', ringd: 'mm' };
+const units = { spacing: 'u', split: 'mm', bevel: 'mm', ringd: 'mm' };
 for (const id in units) {
   const el = $(id), out = $('o_' + id);
   const upd = () => out.textContent = (+el.value).toFixed(1) + (units[id] === 'u' ? '' : ' ' + units[id]);
@@ -303,5 +303,6 @@ window.__addAcc = (type, where) => { if (accs.length >= 2) return; const a = { i
 
 resize(); rebuild();
 $('theme').dispatchEvent(new Event('input'));
+window.__topView = () => { const bx = new THREE.Box3().setFromObject(model), c = bx.getCenter(new THREE.Vector3()); camera.position.set(c.x, c.y - 1, bx.getSize(new THREE.Vector3()).x * 1.05 + 10); controls.target.copy(c); controls.update(); };
 window.__ready = () => seq > 0 && model.children.length > 0;
 window.__stl = () => { const g = new THREE.Group(); exportGroup(g); return new STLExporter().parse(g, { binary: true }).byteLength; };
