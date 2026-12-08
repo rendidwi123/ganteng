@@ -1,4 +1,4 @@
-# Military Name Tag 3D → STL
+# Keychain Name Tag 3D
 
 Jalankan dari folder ini (harus lewat server, bukan file://):
 

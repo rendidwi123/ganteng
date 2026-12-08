@@ -40,16 +40,12 @@ export const ACC = {
   rose: ['Mawar (berlapis)', () => flower(7, 2)],
   bow: ['Pita (bow)', () => [P([[-.05, .03], [-.5, .3], [-.5, -.3], [-.05, -.03]]), P([[.05, .03], [.5, .3], [.5, -.3], [.05, -.03]]), ell(0, 0, .1, .1), P([[-.08, -.05], [-.32, -.5], [-.12, -.42], [0, -.1]]), P([[.08, -.05], [.32, -.5], [.12, -.42], [0, -.1]])]],
   ribbon: ['Pita pengenal', () => [hole(ell(0, .28, .22, .22), circH(0, .28, .1)), quad(0, .12, -.26, -.5, .16), quad(0, .12, .26, -.5, .16)]],
-  ribbonbar: ['Pita pangkat', () => [hole(hole(rrect(-.7, -.25, .7, .25, .03), rectH(-.4, -.17, -.34, .17)), rectH(.34, -.17, .4, .17))]],
   bullet: ['Peluru', () => { const s = new THREE.Shape(); s.moveTo(-.17, -.42); s.lineTo(-.17, .02); s.quadraticCurveTo(-.17, .32, 0, .5); s.quadraticCurveTo(.17, .32, .17, .02); s.lineTo(.17, -.42); s.closePath(); hole(s, circH(0, -.31, .045)); return [s, rrect(-.21, -.5, .21, -.4, .02)]; }],
   shield: ['Tameng', () => { const s = new THREE.Shape(); s.moveTo(-.4, .5); s.lineTo(.4, .5); s.lineTo(.4, .05); s.quadraticCurveTo(.4, -.3, 0, -.5); s.quadraticCurveTo(-.4, -.3, -.4, .05); s.closePath(); const h = new THREE.Path(); starPts(.2, .08).reverse().forEach(([x, y], i) => i ? h.lineTo(x, y + .08) : h.moveTo(x, y + .08)); h.closePath(); return [hole(s, h)]; }],
-  dogtag: ['Dog tag', () => [hole(rrect(-.4, -.5, .4, .5, .12), circH(0, .36, .06))]],
-  chevron: ['Pangkat (chevron)', () => [0.2, 0, -0.2].map(o => P([[-.5, o], [0, o + .28], [.5, o], [.5, o - .12], [0, o + .16], [-.5, o - .12]]))],
   crosshair: ['Crosshair', () => [hole(ell(0, 0, .45, .45), circH(0, 0, .37)), P([[-.03, -.5], [.03, -.5], [.03, .5], [-.03, .5]]), P([[-.5, -.03], [.5, -.03], [.5, .03], [-.5, .03]])]],
   crown: ['Mahkota', () => [P([[-.5, -.35], [-.5, .25], [-.25, 0], [0, .45], [.25, 0], [.5, .25], [.5, -.35]])]],
   moon: ['Bulan sabit', () => crescent()],
   anchor: ['Jangkar', () => [hole(ell(0, .38, .11, .11), circH(0, .38, .05)), quad(0, .28, 0, -.4, .08), quad(-.2, .16, .2, .16, .07), arcStrip(0, -.05, .33, .08, Math.PI * 1.08, Math.PI * 1.92), P([[-.4, -.2], [-.27, -.3], [-.3, -.12]]), P([[.4, -.2], [.27, -.3], [.3, -.12]])]],
-  paw: ['Telapak kaki', () => [ell(0, -.12, .24, .2), ell(-.3, .12, .1, .13, .4), ell(-.11, .27, .1, .13, .1), ell(.11, .27, .1, .13, -.1), ell(.3, .12, .1, .13, -.4)]],
 };
 
 /** Geometri berpusat di (0,0), Z dari 0..depth, tinggi ≈ size mm. */
