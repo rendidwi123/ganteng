@@ -23,7 +23,15 @@ export async function onRequestPost({ request, env }) {
   out.set('document', new File([await file.arrayBuffer()], `${name}.stl`, { type: 'model/stl' }));
   out.set('caption', `Keychain Name Tag 3D: ${name}`);
   const r = await fetch(`https://api.telegram.org/bot${token}/sendDocument`, { method: 'POST', body: out });
-  if (!r.ok) return json({ error: 'Telegram menolak pengiriman.', status: r.status }, 502);
+  if (!r.ok) {
+    const t = await r.json().catch(() => ({}));
+    const d = String(t.description || '');
+    const hint = r.status === 401 || r.status === 404 ? 'Token bot salah (periksa TELEGRAM_BOT_TOKEN).'
+      : /chat not found/i.test(d) ? 'Chat id salah (periksa TELEGRAM_CHAT_ID) atau Anda belum menekan Start di bot.'
+      : r.status === 403 ? 'Bot diblokir atau Anda belum menekan Start di bot.'
+      : 'Telegram menolak pengiriman.';
+    return json({ error: `${hint} [${r.status}${d ? ': ' + d : ''}]`, status: r.status }, 502);
+  }
   return json({ ok: true });
 }
 
