@@ -34,3 +34,8 @@ Simpan; Cloudflare langsung men-deploy ulang. Alamat: `https://keychain-tag.<aku
   sebelum dibagikan luas (lihat `fonts/README.md`).
 - Tanpa server (file `dist/namekey.html` atau `python3 -m http.server`) tombol Telegram menampilkan
   "hanya tersedia di versi online"; unduh dan bagikan tetap jalan.
+
+## Pemecahan masalah build
+- **`Failed: root directory not found`**: Cloudflare membangun branch bawaan repo yang tidak punya folder `namekey`.
+  Set **Settings → Builds → Production branch** ke branch yang berisi `namekey`, lalu picu build **baru**
+  dengan push commit ke branch itu. Tombol *Retry build* hanya mengulang build lama dari branch lama.
