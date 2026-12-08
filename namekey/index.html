@@ -28,6 +28,11 @@
   #view canvas { display:block; width:100%; height:100%; }
   #dims { position:absolute; left:10px; bottom:8px; font-size:12px; color:var(--mute); }
   #hint { position:absolute; right:10px; bottom:8px; font-size:11px; color:var(--mute); }
+  .mini { border:1px solid var(--line); background:#fff; border-radius:6px; padding:5px 9px; font:inherit; font-size:12px; cursor:pointer; }
+  .mini:hover { border-color:var(--accent); } .mini.add { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:600; padding:8px 12px; }
+  .acc .row { margin-top:8px; } .acc .lbl { width:52px; font-size:12px; color:var(--mute); }
+  .acc input[type=number] { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; font-size:13px; }
+  .presets { flex-wrap:wrap; } .tabs { flex-wrap:wrap; gap:16px; }
   .dl { width:100%; margin-top:12px; padding:12px; border:0; border-radius:6px; background:var(--accent); color:#fff; font:inherit; font-weight:600; font-size:15px; cursor:pointer; }
   .dl:hover { filter:brightness(.95); }
   .note { font-size:12px; color:var(--mute); margin:8px 2px 0; line-height:1.5; }
@@ -40,20 +45,16 @@
 
   <div class="tabs">
     <button class="tab on" data-tab="settings">Pengaturan</button>
+    <button class="tab" data-tab="acc">Aksesoris</button>
     <button class="tab" data-tab="advanced">Lanjutan</button>
   </div>
 
   <div class="panel on" id="settings">
     <div class="card"><label for="name">Nama</label><input type="text" id="name" value="Ethan" maxlength="14" autocomplete="off"></div>
     <div class="card"><label for="font">Font</label>
-      <select id="font">
-        <option value="stencil">Militer (Stencil)</option>
-        <option value="basic">Basic</option>
-        <option value="elegant">Elegant</option>
-        <option value="super">Super</option>
-        <option value="playful">Playful</option>
-        <option value="clean">Clean</option>
-      </select>
+      <select id="font"></select>
+      <label for="fontfile" style="margin-top:10px;font-weight:500;color:var(--mute)">Unggah font sendiri (.ttf / .otf)</label>
+      <input type="file" id="fontfile" accept=".ttf,.otf,font/ttf,font/otf" multiple style="font-size:13px">
     </div>
     <div class="card"><label for="theme">Tema warna</label>
       <select id="theme"><option value="desert">Desert (cokelat / krem)</option><option value="od">Hijau OD</option><option value="black">Hitam taktis</option><option value="navy">Navy</option><option value="video">Biru-putih (seperti video)</option></select></div>
@@ -62,8 +63,15 @@
     </div>
   </div>
 
+  <div class="panel" id="acc">
+    <div class="card"><label for="acctype">Tambah aksesoris</label>
+      <div class="row"><select id="acctype"></select><button class="mini add" id="addacc" style="white-space:nowrap">+ Tambah</button></div>
+      <p class="note">Seret aksesoris langsung di preview 3D, atau pakai tombol Kiri / Kanan / Atas / Bawah. Beri sedikit tumpang tindih dengan huruf agar menyatu saat dicetak.</p></div>
+    <div id="acclist"></div>
+  </div>
+
   <div class="panel" id="advanced">
-    <div class="card"><label>Jarak huruf</label><div class="row"><input type="range" id="spacing" min="-0.4" max="1.5" step="0.1" value="-0.1"><output id="o_spacing"></output></div></div>
+    <div class="card"><label>Jarak huruf</label><div class="row"><input type="range" id="spacing" min="-1.5" max="3" step="0.1" value="-0.1"><output id="o_spacing"></output></div></div>
     <div class="card"><label for="shape">Bentuk pangkal gantungan</label><select id="shape"><option value="star">Bintang</option><option value="round">Bulat</option></select></div>
     <div class="card"><label>Tinggi huruf</label><div class="row"><input type="range" id="size" min="8" max="30" step="1" value="14"><output id="o_size"></output></div></div>
     <div class="card"><label>Ketebalan total</label><div class="row"><input type="range" id="depth" min="2" max="14" step="0.5" value="8"><output id="o_depth"></output></div></div>

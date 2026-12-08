@@ -4,25 +4,52 @@ import { FontLoader } from './vendor/FontLoader.js';
 import { TextGeometry } from './vendor/TextGeometry.js';
 import { STLExporter } from './vendor/STLExporter.js';
 import { buildStencil } from './stencil.js';
+import { parseFont, buildOT } from './otfont.js';
+import { ACC, buildAccessory } from './accessories.js';
 
 const $ = id => document.getElementById(id);
 
-// Font UI -> file + gaya
+// ---- registri font ----
 const FONTS = {
-  stencil: { file: null,              bevelScale: 0 },
-  basic:   { file: 'helvetiker_bold', bevelScale: 1 },
-  elegant: { file: 'gentilis_bold',   bevelScale: 1 },
-  super:   { file: 'optimer_bold',    bevelScale: 2 },
-  playful: { file: 'droid_serif_bold',bevelScale: 1 },
-  clean:   { file: 'droid_sans_bold', bevelScale: 1 },
+  stencil: { label: 'Militer (Stencil)', kind: 'stencil', bevelScale: 0 },
+  basic:   { label: 'Basic',   kind: 'three', file: 'helvetiker_bold',  bevelScale: 1 },
+  elegant: { label: 'Elegant', kind: 'three', file: 'gentilis_bold',    bevelScale: 1 },
+  super:   { label: 'Super',   kind: 'three', file: 'optimer_bold',     bevelScale: 2 },
+  playful: { label: 'Playful', kind: 'three', file: 'droid_serif_bold', bevelScale: 1 },
+  clean:   { label: 'Clean',   kind: 'three', file: 'droid_sans_bold',  bevelScale: 1 },
 };
 const fontCache = {};
 const loader = new FontLoader();
 function loadFont(key) {
-  const f = FONTS[key].file;
-  if (!fontCache[f]) fontCache[f] = fetch(`vendor/fonts/${f}.typeface.json`).then(r => r.json()).then(j => loader.parse(j));
-  return fontCache[f];
+  const f = FONTS[key];
+  if (!fontCache[key]) {
+    if (f.kind === 'three') fontCache[key] = fetch(`vendor/fonts/${f.file}.typeface.json`).then(r => r.json()).then(j => loader.parse(j));
+    else if (f.kind === 'ot') fontCache[key] = f.buf ? Promise.resolve(parseFont(f.buf))
+      : fetch(`fonts/${f.file}`).then(r => r.arrayBuffer()).then(parseFont);
+  }
+  return fontCache[key];
 }
+function addFontOption(key, label) {
+  const o = document.createElement('option'); o.value = key; o.textContent = label; $('font').appendChild(o);
+}
+function fillFontMenu() {
+  $('font').innerHTML = '';
+  for (const k in FONTS) addFontOption(k, FONTS[k].label);
+}
+fillFontMenu();
+fetch('fonts/manifest.json').then(r => r.ok ? r.json() : []).then(list => {
+  list.forEach((f, i) => { const k = 'ot_' + i; FONTS[k] = { label: f.name, kind: 'ot', file: f.file, bevelScale: 1 }; addFontOption(k, f.name); });
+}).catch(() => {});
+$('fontfile').addEventListener('change', async e => {
+  for (const file of e.target.files) {
+    try {
+      const buf = await file.arrayBuffer(); parseFont(buf.slice(0));
+      const k = 'up_' + Date.now(); FONTS[k] = { label: file.name.replace(/\.\w+$/, '') + ' (unggahan)', kind: 'ot', buf, bevelScale: 1 };
+      addFontOption(k, FONTS[k].label); $('font').value = k;
+    } catch { alert('File font tidak bisa dibaca: ' + file.name); }
+  }
+  e.target.value = ''; rebuild();
+});
 
 // ---- scene (Z-up, sama seperti printer 3D) ----
 const view = $('view');
@@ -56,21 +83,26 @@ new ResizeObserver(resize).observe(view);
 renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
 
 // ---- bangun model ----
-let first = true, seq = 0, lastW = 0;
+let first = true, seq = 0, lastW = 0, textW = 0, textH = 0;
+const accs = [];            // {id,type,size,rot,x,y}
+const accMeshes = new Map();
+let accSeq = 0;
 async function rebuild() {
   const my = ++seq;
   const p = readParams();
-  const font = p.font === 'stencil' ? null : await loadFont(p.font);
+  const FD = FONTS[p.font] || FONTS.stencil;
+  const font = FD.kind === 'stencil' ? null : await loadFont(p.font);
   if (my !== seq) return;
 
-  const text = ((p.caps || p.font === 'stencil') ? p.name.toUpperCase() : p.name).trim();
-  while (model.children.length) { const m = model.children.pop(); m.geometry.dispose(); }
+  const text = ((p.caps || FD.kind === 'stencil') ? p.name.toUpperCase() : p.name).trim();
+  while (model.children.length) model.children.pop();
+  accMeshes.clear();
   if (!text) { $('dims').textContent = ''; return; }
 
-  const bev = p.font === 'stencil' ? 0 : p.bevel * FONTS[p.font].bevelScale;
+  const bev = FD.kind === 'stencil' ? 0 : p.bevel * FD.bevelScale;
   const bevOn = bev > 0;
-  const tg = p.font === 'stencil'
-    ? buildStencil(text, p.size, p.depth, p.spacing)
+  const tg = FD.kind === 'stencil' ? buildStencil(text, p.size, p.depth, p.spacing)
+    : FD.kind === 'ot' ? buildOT(font, text, p.size, p.depth, p.spacing, bev)
     : new TextGeometry(text, {
         font, size: p.size, height: p.depth - 2 * bev, curveSegments: 8,
         bevelEnabled: bevOn, bevelThickness: bev, bevelSize: bev * 0.8, bevelSegments: 2,
@@ -84,6 +116,7 @@ async function rebuild() {
   tg.translate(0, 0, -tg.boundingBox.min.z);
   tg.computeBoundingBox();
   const W = tg.boundingBox.max.x, H = tg.boundingBox.max.y;
+  textW = W; textH = H;
   const meshes = [tg]; const flat = new Set(); // bagian yang tidak punya lapisan atas
 
   if (p.bar) {
@@ -115,27 +148,36 @@ async function rebuild() {
     hardware.add(ringMesh);
   }
 
-  for (const g of meshes) {
-    model.add(new THREE.Mesh(g, flat.has(g) ? matAll : matLow), new THREE.Mesh(g, matHigh));
-    if (flat.has(g)) model.children[model.children.length - 1].visible = false;
-  }
-  // ekspor hanya satu mesh per geometri -> tandai duplikat preview
-  model.children.forEach((m, i) => { m.userData.dup = i % 2 === 1; });
+  const accItems = accs.map(a => ({ g: buildAccessory(a.type, a.size, p.depth, a.rot), acc: a }));
+  const addPair = (g, flatPart, acc) => {
+    const lo = new THREE.Mesh(g, flatPart ? matAll : matLow), hi = new THREE.Mesh(g, matHigh);
+    hi.userData.dup = true; hi.visible = !flatPart;
+    if (acc) { lo.position.set(acc.x, acc.y, 0); hi.position.copy(lo.position); lo.userData.accId = hi.userData.accId = acc.id; accMeshes.set(acc.id, [lo, hi]); }
+    model.add(lo, hi);
+  };
+  for (const g of meshes) addPair(g, flat.has(g), null);
+  for (const it of accItems) addPair(it.g, p.depth <= p.split + 1e-6, it.acc);
 
   const split = Math.min(p.split, p.depth);
   planeLow.constant = split; planeHigh.constant = -split;
   matLow.color.set(p.c1); matAll.color.set(p.c1); matHigh.color.set(p.c2);
 
-  const box = new THREE.Box3().setFromObject(model);
-  const size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
-  $('dims').textContent = `${size.x.toFixed(1)} × ${size.y.toFixed(1)} × ${size.z.toFixed(1)} mm`;
-  if (first || Math.abs(size.x - lastW) > 1) {
-    const d = size.x * 1.05 + 25;
+  const ctr = updateDims();
+  if (first || Math.abs(W - lastW) > 1) {
+    const d = W * 1.05 + 25;
     camera.position.set(ctr.x - d * 0.12, ctr.y - d * 0.55, d * 0.8);
-    lastW = size.x; first = false;
+    lastW = W; first = false;
   }
   controls.target.copy(ctr);
   controls.update();
+}
+
+function updateDims() {
+  const box = new THREE.Box3();
+  model.children.filter(m => !m.userData.dup).forEach(m => box.union(new THREE.Box3().setFromObject(m)));
+  const size = box.getSize(new THREE.Vector3());
+  $('dims').textContent = `${size.x.toFixed(1)} × ${size.y.toFixed(1)} × ${size.z.toFixed(1)} mm`;
+  return box.getCenter(new THREE.Vector3());
 }
 
 function readParams() {
@@ -166,9 +208,13 @@ document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () =>
 }));
 
 // ---- ekspor STL biner ----
+function exportGroup(g) {
+  model.children.filter(m => !m.userData.dup).forEach(m => { const c = new THREE.Mesh(m.geometry); c.position.copy(m.position); g.add(c); });
+  g.updateMatrixWorld(true);
+}
 $('dl').addEventListener('click', () => {
   const g = new THREE.Group();
-  model.children.filter(m => !m.userData.dup).forEach(m => g.add(new THREE.Mesh(m.geometry)));
+  exportGroup(g);
   if (!g.children.length) return;
   const data = new STLExporter().parse(g, { binary: true });
   const blob = new Blob([data], { type: 'model/stl' });
@@ -178,7 +224,74 @@ $('dl').addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 });
 
+// ---- aksesoris: daftar, preset posisi, geser di preview ----
+const accSel = $('acctype');
+for (const k in ACC) { const o = document.createElement('option'); o.value = k; o.textContent = ACC[k][0]; accSel.appendChild(o); }
+function place(a, where) {
+  const ov = 1.5, h = a.size / 2;
+  if (where === 'left')   { const edge = $('ring').checked ? 2 - $('ringd').value * 1.125 * 1.25 - 0 : 0; a.x = edge + ov - h - ($('ring').checked ? 0 : 0); a.y = textH / 2; }
+  if (where === 'right')  { a.x = textW - ov + h; a.y = textH / 2; }
+  if (where === 'top')    { a.x = textW / 2; a.y = textH - ov + h; }
+  if (where === 'bottom') { a.x = textW / 2; a.y = ov - h; }
+}
+$('addacc').addEventListener('click', () => {
+  const a = { id: ++accSeq, type: accSel.value, size: 12, rot: 0, x: 0, y: 0 };
+  place(a, 'right'); a.x += (accs.filter(q => q.x > textW).length) * (a.size * 0.9);
+  accs.push(a); renderAccList(); rebuild();
+});
+function renderAccList() {
+  const box = $('acclist'); box.innerHTML = '';
+  accs.forEach(a => {
+    const d = document.createElement('div'); d.className = 'card acc'; d.dataset.id = a.id;
+    d.innerHTML = `<div class="row" style="justify-content:space-between"><b>${ACC[a.type][0]}</b><button class="mini del" title="Hapus">✕</button></div>
+      <div class="row"><span class="lbl">Ukuran</span><input type="range" data-k="size" min="5" max="40" step="0.5" value="${a.size}"><output>${a.size.toFixed(1)}</output></div>
+      <div class="row"><span class="lbl">Putar</span><input type="range" data-k="rot" min="-180" max="180" step="5" value="${a.rot}"><output>${a.rot}°</output></div>
+      <div class="row"><span class="lbl">X / Y</span><input type="number" data-k="x" step="0.5" value="${a.x.toFixed(1)}"><input type="number" data-k="y" step="0.5" value="${a.y.toFixed(1)}"></div>
+      <div class="row presets"><button class="mini" data-p="left">◀ Kiri</button><button class="mini" data-p="right">Kanan ▶</button><button class="mini" data-p="top">▲ Atas</button><button class="mini" data-p="bottom">▼ Bawah</button></div>`;
+    box.appendChild(d);
+  });
+}
+$('acclist').addEventListener('input', e => {
+  const t = e.target, card = t.closest('.acc'); if (!card || !t.dataset.k) return;
+  const a = accs.find(q => q.id == card.dataset.id); a[t.dataset.k] = +t.value;
+  const out = t.parentElement.querySelector('output'); if (out) out.textContent = t.dataset.k === 'rot' ? t.value + '°' : (+t.value).toFixed(1);
+  rebuild();
+});
+$('acclist').addEventListener('click', e => {
+  const card = e.target.closest('.acc'); if (!card) return;
+  const i = accs.findIndex(q => q.id == card.dataset.id);
+  if (e.target.classList.contains('del')) { accs.splice(i, 1); renderAccList(); rebuild(); }
+  else if (e.target.dataset.p) { place(accs[i], e.target.dataset.p); renderAccList(); rebuild(); }
+});
+// geser langsung di preview
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), zero = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hit = new THREE.Vector3();
+let drag = null;
+const setNdc = e => { const r = renderer.domElement.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); };
+renderer.domElement.addEventListener('pointerdown', e => {
+  setNdc(e);
+  const hits = ray.intersectObjects(model.children.filter(m => m.visible && m.userData.accId), false);
+  if (!hits.length) return;
+  const id = hits[0].object.userData.accId, a = accs.find(q => q.id === id);
+  ray.ray.intersectPlane(zero, hit);
+  drag = { a, dx: a.x - hit.x, dy: a.y - hit.y };
+  controls.enabled = false; renderer.domElement.setPointerCapture(e.pointerId);
+});
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!drag) return;
+  setNdc(e); if (!ray.ray.intersectPlane(zero, hit)) return;
+  drag.a.x = Math.round((hit.x + drag.dx) * 10) / 10; drag.a.y = Math.round((hit.y + drag.dy) * 10) / 10;
+  (accMeshes.get(drag.a.id) || []).forEach(m => m.position.set(drag.a.x, drag.a.y, 0));
+});
+const endDrag = () => { if (!drag) return; drag = null; controls.enabled = true; renderAccList(); updateDims(); };
+renderer.domElement.addEventListener('pointerup', endDrag);
+renderer.domElement.addEventListener('pointercancel', endDrag);
+renderer.domElement.addEventListener('pointermove', e => {
+  if (drag) return; setNdc(e);
+  renderer.domElement.style.cursor = ray.intersectObjects(model.children.filter(m => m.visible && m.userData.accId), false).length ? 'grab' : '';
+});
+window.__addAcc = (type, where) => { const a = { id: ++accSeq, type, size: 12, rot: 0, x: 0, y: 0 }; place(a, where); accs.push(a); renderAccList(); return rebuild(); };
+
 resize(); rebuild();
 $('theme').dispatchEvent(new Event('input'));
 window.__ready = () => seq > 0 && model.children.length > 0;
-window.__stl = () => { const g = new THREE.Group(); model.children.filter(m => !m.userData.dup).forEach(m => g.add(new THREE.Mesh(m.geometry))); return new STLExporter().parse(g, { binary: true }).byteLength; };
+window.__stl = () => { const g = new THREE.Group(); exportGroup(g); return new STLExporter().parse(g, { binary: true }).byteLength; };
