@@ -36,6 +36,7 @@
   .acc input[type=number] { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; font-size:13px; }
   .presets { flex-wrap:wrap; }
   .dl { width:100%; margin-top:12px; padding:12px; border:0; border-radius:6px; background:var(--accent); color:#fff; font:inherit; font-weight:600; font-size:15px; cursor:pointer; }
+  .dl.done:disabled { background:#16a34a; color:#fff; cursor:default; }
   .dl:disabled { background:#b9c3cc; cursor:not-allowed; filter:none; }
   .qris { text-align:center; } .qris img { max-width:260px; width:100%; border:1px solid var(--line); border-radius:8px; }
   .qris-ph { border:2px dashed var(--line); border-radius:8px; padding:36px 10px; color:var(--mute); font-size:13px; }
@@ -84,7 +85,7 @@
   <div id="view"><div id="dims"></div><div id="hint">seret = putar · scroll = zoom</div></div>
   <div class="card" style="margin-top:12px">
     <label for="fullname">Nama Lengkap</label><input type="text" id="fullname" maxlength="80" autocomplete="name" placeholder="Nama lengkap Anda">
-    <label for="cohort" style="margin-top:10px">Cohort</label><input type="text" id="cohort" maxlength="40" placeholder="Contoh: Cohort 12">
+    <label for="cohort" style="margin-top:10px">Cohort</label><input type="text" id="cohort" maxlength="40" placeholder="Cohort 4">
     <input type="text" id="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;opacity:0;height:0;width:0">
   </div>
 
