@@ -267,37 +267,39 @@ function makeStl() {
 }
 const say = (msg, ok) => { const el = $('status'); el.textContent = msg; el.style.color = ok === false ? '#c0392b' : ok ? '#12a58a' : ''; };
 
-$('dl').addEventListener('click', () => {
-  const s = makeStl(); if (!s) return;
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(s.blob); a.download = s.filename; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-});
+// ---- pemesanan: data pemesan + bukti pembayaran -> Telegram pemilik ----
+const MAX_PROOF = 5 * 1024 * 1024;
+function orderReady() {
+  const f = $('proof').files[0];
+  return $('fullname').value.trim() && $('cohort').value.trim() && $('name').value.trim() && f && f.type.startsWith('image/') && f.size <= MAX_PROOF;
+}
+function refreshOrder() {
+  const f = $('proof').files[0];
+  if (f && !f.type.startsWith('image/')) say('Bukti pembayaran harus berupa gambar (JPG/PNG/WebP).', false);
+  else if (f && f.size > MAX_PROOF) say('Bukti pembayaran terlalu besar (maks. 5 MB).', false);
+  else say('');
+  const pv = $('proofprev');
+  if (f && f.type.startsWith('image/')) { pv.src = URL.createObjectURL(f); pv.hidden = false; } else pv.hidden = true;
+  $('order').disabled = !orderReady();
+}
+['fullname', 'cohort', 'name'].forEach(id => $(id).addEventListener('input', refreshOrder));
+$('proof').addEventListener('change', refreshOrder);
 
-// Bagikan lewat menu share HP (bisa pilih Telegram), tanpa server / token
-if (navigator.canShare && navigator.canShare({ files: [new File([''], 'x.stl', { type: 'model/stl' })] })) $('share').hidden = false;
-$('share').addEventListener('click', async () => {
-  const s = makeStl(); if (!s) return;
-  try { await navigator.share({ files: [new File([s.blob], s.filename, { type: 'model/stl' })], title: s.filename }); }
-  catch (e) { if (e.name !== 'AbortError') say('Gagal membagikan: ' + e.message, false); }
-});
-
-// Kirim ke Telegram lewat /api/send (fungsi server, token tersimpan di server)
-$('tg').addEventListener('click', async () => {
-  const s = makeStl(); if (!s) return;
-  const send = async () => {
-    const fd = new FormData(); fd.set('file', s.blob, s.filename); fd.set('name', s.safe);
-    const code = localStorage.getItem('nk_code');
-    return fetch('api/send', { method: 'POST', body: fd, headers: code ? { 'x-access-code': code } : {} });
-  };
-  say('Mengirim ke Telegram…');
+$('order').addEventListener('click', async () => {
+  if (!orderReady()) return;
+  const s = makeStl(); if (!s) return say('Nama untuk gantungan masih kosong.', false);
+  const fd = new FormData();
+  fd.set('nama', $('fullname').value.trim()); fd.set('cohort', $('cohort').value.trim());
+  fd.set('name', s.safe); fd.set('stl', s.blob, s.filename); fd.set('proof', $('proof').files[0]);
+  fd.set('website', $('website').value);
+  $('order').disabled = true; say('Mengirim pesanan…');
   try {
-    let r = await send();
-    if (r.status === 401) { const c = prompt('Masukkan kode akses:'); if (!c) return say('Dibatalkan.', false); localStorage.setItem('nk_code', c); r = await send(); }
-    if (r.ok) return say('Terkirim ke Telegram ✓', true);
-    if (r.status === 404 || r.status === 405 || r.status === 501) return say('Fitur Telegram hanya tersedia di versi online (belum dipasang di sini).', false);
-    const j = await r.json().catch(() => ({})); say(j.error || 'Gagal mengirim (' + r.status + ').', false);
+    const r = await fetch('api/send', { method: 'POST', body: fd });
+    if (r.ok) { say('Pesanan terkirim ✓ Terima kasih! Kami akan segera memprosesnya.', true); return; }
+    if (r.status === 404 || r.status === 405 || r.status === 501) say('Pemesanan hanya tersedia di versi online.', false);
+    else { const j = await r.json().catch(() => ({})); say(j.error || 'Gagal mengirim pesanan (' + r.status + ').', false); }
   } catch { say('Tidak bisa terhubung ke server.', false); }
+  $('order').disabled = !orderReady();
 });
 
 // ---- aksesoris: daftar, preset posisi, geser di preview ----

@@ -36,6 +36,9 @@
   .acc input[type=number] { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; font-size:13px; }
   .presets { flex-wrap:wrap; }
   .dl { width:100%; margin-top:12px; padding:12px; border:0; border-radius:6px; background:var(--accent); color:#fff; font:inherit; font-weight:600; font-size:15px; cursor:pointer; }
+  .dl:disabled { background:#b9c3cc; cursor:not-allowed; filter:none; }
+  .qris { text-align:center; } .qris img { max-width:260px; width:100%; border:1px solid var(--line); border-radius:8px; }
+  .qris-ph { border:2px dashed var(--line); border-radius:8px; padding:36px 10px; color:var(--mute); font-size:13px; }
   .dl.alt { background:#fff; color:var(--accent); border:1px solid var(--accent); margin-top:0; }
   .dl:hover { filter:brightness(.95); }
   .note { font-size:12px; color:var(--mute); margin:8px 2px 0; line-height:1.5; }
@@ -81,9 +84,24 @@
   </div>
 
   <div id="view"><div id="dims"></div><div id="hint">seret = putar · scroll = zoom</div></div>
-  <button class="dl" id="dl">Unduh STL</button>
-  <div class="row" style="gap:8px;margin-top:8px"><button class="dl alt" id="tg">Kirim ke Telegram</button><button class="dl alt" id="share" hidden>Bagikan (HP)</button></div>
+  <div class="card" style="margin-top:12px">
+    <label for="fullname">Nama Lengkap</label><input type="text" id="fullname" maxlength="80" autocomplete="name" placeholder="Nama lengkap Anda">
+    <label for="cohort" style="margin-top:10px">Cohort</label><input type="text" id="cohort" maxlength="40" placeholder="Contoh: Cohort 12">
+    <input type="text" id="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;opacity:0;height:0;width:0">
+  </div>
+
+  <div class="card">
+    <label>Pembayaran: <span style="color:var(--accent)">Rp 12.000</span> via QRIS</label>
+    <div class="qris"><img id="qris" src="qris.png" alt="QRIS pembayaran" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><div class="qris-ph" hidden>QRIS akan tampil di sini</div></div>
+    <p class="note" style="margin-top:6px">Scan QRIS, bayar <b>Rp 12.000</b>, lalu unggah bukti pembayaran di bawah.</p>
+    <label for="proof" style="margin-top:10px">Bukti pembayaran (gambar)</label>
+    <input type="file" id="proof" accept="image/*" style="font-size:13px">
+    <img id="proofprev" alt="Pratinjau bukti pembayaran" hidden style="max-width:100%;max-height:180px;margin-top:8px;border:1px solid var(--line);border-radius:6px">
+  </div>
+
+  <button class="dl" id="order" disabled>PESAN SEKARANG</button>
   <p class="note" id="status" aria-live="polite"></p>
+  <p class="note">Tombol aktif setelah nama gantungan, nama lengkap, cohort, dan bukti pembayaran terisi.</p>
   <p class="note">Satuan milimeter, rebah dengan dasar di Z=0 (siap slice). Untuk dua warna, ganti filamen di slicer pada ketinggian <b>5 mm</b>.</p>
 </div>
 <script type="module" src="app.js"></script>

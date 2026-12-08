@@ -20,14 +20,22 @@ Hosting: **Cloudflare Pages** (gratis, bisa dari repo privat). Tidak ada build.
 
 ## 3. Masukkan rahasia (setelah deploy pertama selesai)
 Worker `keychain-tag` → **Settings** → **Variables and Secrets** → **Add**, tipe **Secret**:
-- `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ACCESS_CODE` (opsional tapi disarankan)
+- `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`
+- (`ACCESS_CODE` tidak dipakai lagi; kalau sudah pernah dibuat, boleh dihapus.)
 
 Simpan; Cloudflare langsung men-deploy ulang. Alamat: `https://keychain-tag.<akun>.workers.dev`.
 
-## Cara pakai
-- **Unduh STL**: simpan file di perangkat.
-- **Kirim ke Telegram**: file masuk ke chat Anda dengan bot. Pertama kali akan diminta kode akses.
-- **Bagikan (HP)**: muncul di HP; membuka menu share, pilih Telegram. Tidak butuh bot.
+## QRIS
+Simpan gambar QRIS sebagai `namekey/qris.png` (atau `.jpg` / `.webp`, lalu ubah `src` di `index.html`), commit, push.
+Tanpa file itu halaman menampilkan kotak "QRIS akan tampil di sini".
+
+## Alur pemesanan
+Pemesan mengisi nama gantungan, Nama Lengkap, Cohort, membayar Rp 12.000 lewat QRIS, lalu mengunggah bukti.
+Tombol **PESAN SEKARANG** baru aktif setelah semuanya terisi. Telegram Anda menerima dua pesan:
+1. Foto bukti pembayaran, dengan keterangan `Nama Lengkap`, `Cohort`, `Bukti Pembayaran (Rp 12.000)`
+2. File `.stl`, dengan keterangan `Nama Lengkap`, `Cohort`, `File STL`
+
+Aplikasi **tidak memeriksa** keaslian atau nominal bukti; Anda yang memeriksanya di Telegram.
 
 ## Catatan
 - Font berlisensi pribadi/All Rights Reserved ikut terunggah ke web publik. Batasi akses atau ganti font
