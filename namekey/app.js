@@ -163,7 +163,7 @@ async function rebuild() {
 
   const ctr = updateDims();
   if (first || Math.abs(W - lastW) > 1) {
-    const d = W * 1.05 + 25;
+    const d = ((W + 20) / 2) / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect) * 1.05 + 10;   // muat di lebar layar (laptop & HP)
     camera.position.set(ctr.x - d * 0.12, ctr.y - d * 0.55, d * 0.8);
     lastW = W; first = false;
   }
@@ -208,16 +208,46 @@ function exportGroup(g) {
   model.children.filter(m => !m.userData.dup).forEach(m => { const c = new THREE.Mesh(m.geometry); c.position.copy(m.position); g.add(c); });
   g.updateMatrixWorld(true);
 }
-$('dl').addEventListener('click', () => {
-  const g = new THREE.Group();
-  exportGroup(g);
-  if (!g.children.length) return;
+function makeStl() {
+  const g = new THREE.Group(); exportGroup(g);
+  if (!g.children.length) return null;
   const data = new STLExporter().parse(g, { binary: true });
-  const blob = new Blob([data], { type: 'model/stl' });
+  const safe = ($('name').value.trim().slice(0, 8) || 'name').replace(/[^\w-]+/g, '_');
+  return { blob: new Blob([data], { type: 'model/stl' }), safe, filename: `${safe}_keychain.stl` };
+}
+const say = (msg, ok) => { const el = $('status'); el.textContent = msg; el.style.color = ok === false ? '#c0392b' : ok ? '#12a58a' : ''; };
+
+$('dl').addEventListener('click', () => {
+  const s = makeStl(); if (!s) return;
   const a = document.createElement('a');
-  const safe = ($('name').value.trim() || 'name').replace(/[^\w-]+/g, '_');
-  a.href = URL.createObjectURL(blob); a.download = `${safe}_keychain.stl`; a.click();
+  a.href = URL.createObjectURL(s.blob); a.download = s.filename; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+
+// Bagikan lewat menu share HP (bisa pilih Telegram), tanpa server / token
+if (navigator.canShare && navigator.canShare({ files: [new File([''], 'x.stl', { type: 'model/stl' })] })) $('share').hidden = false;
+$('share').addEventListener('click', async () => {
+  const s = makeStl(); if (!s) return;
+  try { await navigator.share({ files: [new File([s.blob], s.filename, { type: 'model/stl' })], title: s.filename }); }
+  catch (e) { if (e.name !== 'AbortError') say('Gagal membagikan: ' + e.message, false); }
+});
+
+// Kirim ke Telegram lewat /api/send (fungsi server, token tersimpan di server)
+$('tg').addEventListener('click', async () => {
+  const s = makeStl(); if (!s) return;
+  const send = async () => {
+    const fd = new FormData(); fd.set('file', s.blob, s.filename); fd.set('name', s.safe);
+    const code = localStorage.getItem('nk_code');
+    return fetch('api/send', { method: 'POST', body: fd, headers: code ? { 'x-access-code': code } : {} });
+  };
+  say('Mengirim ke Telegram…');
+  try {
+    let r = await send();
+    if (r.status === 401) { const c = prompt('Masukkan kode akses:'); if (!c) return say('Dibatalkan.', false); localStorage.setItem('nk_code', c); r = await send(); }
+    if (r.ok) return say('Terkirim ke Telegram ✓', true);
+    if (r.status === 404 || r.status === 405 || r.status === 501) return say('Fitur Telegram hanya tersedia di versi online (belum dipasang di sini).', false);
+    const j = await r.json().catch(() => ({})); say(j.error || 'Gagal mengirim (' + r.status + ').', false);
+  } catch { say('Tidak bisa terhubung ke server.', false); }
 });
 
 // ---- aksesoris: daftar, preset posisi, geser di preview ----
@@ -305,4 +335,4 @@ resize(); rebuild();
 $('theme').dispatchEvent(new Event('input'));
 window.__topView = () => { const bx = new THREE.Box3().setFromObject(model), c = bx.getCenter(new THREE.Vector3()); camera.position.set(c.x, c.y - 1, bx.getSize(new THREE.Vector3()).x * 1.05 + 10); controls.target.copy(c); controls.update(); };
 window.__ready = () => seq > 0 && model.children.length > 0;
-window.__stl = () => { const g = new THREE.Group(); exportGroup(g); return new STLExporter().parse(g, { binary: true }).byteLength; };
+window.__stl = () => { const s = makeStl(); return s.blob.size; };
