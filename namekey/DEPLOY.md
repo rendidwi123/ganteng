@@ -7,19 +7,22 @@ Hosting: **Cloudflare Pages** (gratis, bisa dari repo privat). Tidak ada build.
 2. Buka bot baru Anda, tekan **Start** / kirim pesan apa saja.
 3. Dapatkan **chat id**: kirim pesan ke **@userinfobot** (ia membalas dengan `Id: 123456789`).
 
-## 2. Pasang di Cloudflare Pages
-1. dash.cloudflare.com → **Workers & Pages** → **Create** → **Pages** → **Connect to Git** → pilih repo ini.
-2. Pilih branch yang dipakai (mis. `claude/zen-meitner-e227e9` atau `main` setelah di-merge).
-3. Pengaturan build:
-   - **Framework preset:** None
-   - **Build command:** (kosongkan)
-   - **Build output directory:** `.`
-   - **Root directory (advanced):** `namekey`
-4. **Settings → Variables and Secrets** (Production), tambahkan sebagai *Secret*:
-   - `TELEGRAM_BOT_TOKEN` = token dari BotFather
-   - `TELEGRAM_CHAT_ID` = id chat Anda
-   - `ACCESS_CODE` = kata sandi bebas (disarankan; pengunjung lain tidak bisa menembak bot Anda)
-5. **Save and Deploy**. Alamatnya `https://<nama>.pages.dev` — buka dari laptop atau HP.
+## 2. Pasang di Cloudflare (alur Workers + Git)
+1. dash.cloudflare.com → **Workers & Pages** → **Create application** → **Connect to Git** → pilih repo ini.
+2. Di halaman *Set up your application*:
+   - **Project name:** `keychain-tag` (harus sama dengan `name` di `wrangler.jsonc`)
+   - **Build command:** kosongkan
+   - **Deploy command:** `npx wrangler deploy` (bawaan)
+   - **Advanced settings → Path:** `/namekey`
+   - **API token:** biarkan *Create new token* (otomatis)
+   - **Build variables:** lewati (itu hanya untuk saat build, bukan untuk rahasia aplikasi)
+3. Pastikan **branch** yang dipilih berisi folder `namekey` (mis. `claude/zen-meitner-e227e9`), lalu **Save and Deploy**.
+
+## 3. Masukkan rahasia (setelah deploy pertama selesai)
+Worker `keychain-tag` → **Settings** → **Variables and Secrets** → **Add**, tipe **Secret**:
+- `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ACCESS_CODE` (opsional tapi disarankan)
+
+Simpan; Cloudflare langsung men-deploy ulang. Alamat: `https://keychain-tag.<akun>.workers.dev`.
 
 ## Cara pakai
 - **Unduh STL**: simpan file di perangkat.
