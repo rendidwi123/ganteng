@@ -65,3 +65,27 @@ export function buildAccessory(key, size, depth, rotDeg) {
   g.rotateZ(rotDeg * Math.PI / 180);
   return g;
 }
+
+/** Bentuk pangkal gantungan (tab) dengan lubang. Mengembalikan {geo, hole:[x,y]} (mm, belum diposisikan). */
+export function tabGeometry(kind, ringd, Ri, depth) {
+  const circ = (cx, cy, r) => { const s = new THREE.Shape(); s.absarc(cx, cy, r, 0, Math.PI * 2, false); return s; };
+  const bulletBody = () => { const s = new THREE.Shape(); s.moveTo(-.17, -.42); s.lineTo(-.17, .02); s.quadraticCurveTo(-.17, .32, 0, .5); s.quadraticCurveTo(.17, .32, .17, .02); s.lineTo(.17, -.42); s.closePath(); return s; };
+  const shieldBody = () => { const s = new THREE.Shape(); s.moveTo(-.4, .5); s.lineTo(.4, .5); s.lineTo(.4, .05); s.quadraticCurveTo(.4, -.3, 0, -.5); s.quadraticCurveTo(-.4, -.3, -.4, .05); s.closePath(); return s; };
+  const spec = {
+    round:  { S: ringd,        shapes: () => [circ(0, 0, .5)],               hole: [0, 0],    rot: 0 },
+    star:   { S: ringd * 1.25, shapes: () => [P(starPts(.5, .25))],          hole: [0, 0],    rot: 0 },
+    heart:  { S: ringd * 1.2,  shapes: () => [ACC.heart[1]()[0]],            hole: [0, .08],  rot: 0 },
+    shield: { S: ringd * 1.25, shapes: () => [shieldBody()],                 hole: [0, .15],  rot: 0 },
+    bullet: { S: ringd * 1.5,  shapes: () => [bulletBody(), rrect(-.21, -.5, .21, -.4, .02)], hole: [0, -.2], rot: 90 },
+  }[kind] || null;
+  const sp = spec || { S: ringd, shapes: () => [circ(0, 0, .5)], hole: [0, 0], rot: 0 };
+  const shapes = sp.shapes();
+  shapes[0].holes.push(circH(sp.hole[0], sp.hole[1], Ri / sp.S));
+  const parts = shapes.map(s => { const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 32 }); g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; });
+  const geo = mergeGeometries(parts, false); parts.forEach(p => p.dispose());
+  geo.scale(sp.S, sp.S, 1);
+  const a = sp.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  geo.rotateZ(a);
+  const hx = sp.hole[0] * sp.S, hy = sp.hole[1] * sp.S;
+  return { geo, hole: [hx * c - hy * s, hx * s + hy * c] };
+}

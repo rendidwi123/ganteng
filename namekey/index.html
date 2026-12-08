@@ -50,42 +50,39 @@
   </div>
 
   <div class="panel on" id="settings">
-    <div class="card"><label for="name">Nama</label><input type="text" id="name" value="Ethan" maxlength="14" autocomplete="off"></div>
+    <div class="card"><label for="name">Nama (maks. 8 huruf)</label><input type="text" id="name" value="Ethan" maxlength="8" autocomplete="off"></div>
     <div class="card"><label for="font">Font</label>
       <select id="font"></select>
       <label for="fontfile" style="margin-top:10px;font-weight:500;color:var(--mute)">Unggah font sendiri (.ttf / .otf)</label>
       <input type="file" id="fontfile" accept=".ttf,.otf,font/ttf,font/otf" multiple style="font-size:13px">
     </div>
-    <div class="card"><label for="theme">Tema warna</label>
-      <select id="theme"><option value="desert">Desert (cokelat / krem)</option><option value="od">Hijau OD</option><option value="black">Hitam taktis</option><option value="navy">Navy</option><option value="video">Biru-putih (seperti video)</option></select></div>
-    <div class="card"><label>Warna bawah / atas</label>
-      <div class="row"><input type="color" id="c1" value="#ececec"><input type="color" id="c2" value="#4a63d8"><span class="note" style="margin:0">Pergantian warna di ketinggian layer yang dipilih</span></div>
-    </div>
+    <div class="card"><label for="theme">Warna</label>
+      <select id="theme"><option value="bw">Hitam (bawah) + Putih (atas)</option><option value="wb">Putih (bawah) + Hitam (atas)</option></select>
+      <input type="color" id="c1" value="#1b1b1b" hidden><input type="color" id="c2" value="#f2f2f2" hidden></div>
+    <div class="card"><label for="shape">Bentuk pangkal gantungan</label><select id="shape"><option value="star">Bintang</option><option value="bullet">Peluru</option><option value="shield">Tameng</option><option value="heart">Hati</option><option value="round">Bulat</option></select></div>
   </div>
 
   <div class="panel" id="acc">
     <div class="card"><label for="acctype">Tambah aksesoris</label>
       <div class="row"><select id="acctype"></select><button class="mini add" id="addacc" style="white-space:nowrap">+ Tambah</button></div>
-      <p class="note">Seret aksesoris langsung di preview 3D, atau pakai tombol Kiri / Kanan / Atas / Bawah. Beri sedikit tumpang tindih dengan huruf agar menyatu saat dicetak.</p></div>
+      <p class="note">Maksimal 2 aksesoris. Seret di preview 3D atau pakai tombol Kanan / Atas / Bawah. Aksesoris otomatis disambung ke nama dengan pelat tipis dan jaraknya ke nama tidak pernah lebih dari 1 mm.</p></div>
     <div id="acclist"></div>
   </div>
 
   <div class="panel" id="advanced">
-    <div class="card"><label>Jarak huruf</label><div class="row"><input type="range" id="spacing" min="-1.5" max="3" step="0.1" value="-0.1"><output id="o_spacing"></output></div></div>
-    <div class="card"><label for="shape">Bentuk pangkal gantungan</label><select id="shape"><option value="star">Bintang</option><option value="round">Bulat</option></select></div>
+    <div class="card"><label>Jarak huruf</label><div class="row"><input type="range" id="spacing" min="-1.5" max="1" step="0.1" value="-0.1"><output id="o_spacing"></output></div></div>
     <div class="card"><label>Tinggi huruf</label><div class="row"><input type="range" id="size" min="8" max="30" step="1" value="14"><output id="o_size"></output></div></div>
     <div class="card"><label>Ketebalan total</label><div class="row"><input type="range" id="depth" min="2" max="14" step="0.5" value="8"><output id="o_depth"></output></div></div>
     <div class="card"><label>Ketinggian ganti warna</label><div class="row"><input type="range" id="split" min="0" max="14" step="0.2" value="4"><output id="o_split"></output></div></div>
     <div class="card"><label>Bevel (sudut membulat)</label><div class="row"><input type="range" id="bevel" min="0" max="1.2" step="0.1" value="0.4"><output id="o_bevel"></output></div></div>
-    <div class="card"><label class="check"><input type="checkbox" id="bar" checked> Pelat tipis penghubung huruf</label></div>
     <div class="card"><label class="check"><input type="checkbox" id="caps" checked> Huruf kapital</label></div>
     <div class="card"><label class="check"><input type="checkbox" id="ring" checked> Lubang gantungan</label>
-      <div class="row" style="margin-top:8px"><input type="range" id="ringd" min="8" max="20" step="0.5" value="11"><output id="o_ringd"></output></div></div>
+      <div class="row" style="margin-top:8px"><input type="range" id="ringd" min="8" max="15" step="0.5" value="11"><output id="o_ringd"></output></div></div>
   </div>
 
   <div id="view"><div id="dims"></div><div id="hint">seret = putar · scroll = zoom</div></div>
   <button class="dl" id="dl">Unduh STL</button>
-  <p class="note">Satuan milimeter, posisi rebah dengan dasar di Z=0 (siap slice). Untuk dua warna, atur pergantian filamen di slicer pada ketinggian yang tertera di “Ketinggian ganti warna”.</p>
+  <p class="note">Satuan milimeter, rebah dengan dasar di Z=0 (siap slice). Untuk dua warna, ganti filamen di slicer pada ketinggian “Ketinggian ganti warna”.</p>
 </div>
 <script type="module" src="app.js"></script>
 </body>

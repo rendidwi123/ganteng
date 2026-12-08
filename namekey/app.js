@@ -5,7 +5,7 @@ import { TextGeometry } from './vendor/TextGeometry.js';
 import { STLExporter } from './vendor/STLExporter.js';
 import { buildStencil } from './stencil.js';
 import { parseFont, buildOT } from './otfont.js';
-import { ACC, buildAccessory } from './accessories.js';
+import { ACC, buildAccessory, tabGeometry } from './accessories.js';
 import { THREE_FONTS, TTF_FONTS } from './fontdata.js';
 
 const $ = id => document.getElementById(id);
@@ -118,35 +118,35 @@ async function rebuild() {
   textW = W; textH = H;
   const meshes = [tg]; const flat = new Set(); // bagian yang tidak punya lapisan atas
 
-  if (p.bar) {
-    const bh = Math.max(2, H * 0.28), bd = Math.min(p.depth, Math.max(1.2, Math.min(p.split || 1.2, p.depth)));
+  const bh = Math.max(2, H * 0.28), bd = Math.min(p.depth, Math.max(1.2, Math.min(p.split || 1.2, p.depth)));
+  {
     const g = new THREE.BoxGeometry(W, bh, bd); g.translate(W / 2, bh / 2, bd / 2); meshes.push(g); if (bd <= p.split + 1e-6) flat.add(g);
   }
   hardware.clear();
   if (p.ring) {
-    const Ro = p.ringd / 2, Ri = Math.max(1.6, Ro * 0.36), overlap = 2;
-    const hx = -Ro + overlap, hy = H / 2;
-    const s = new THREE.Shape();
-    if (p.shape === 'star') {
-      const Rs = Ro * 1.25, rs = Rs * 0.5;
-      for (let i = 0; i < 10; i++) {
-        const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? rs : Rs;
-        i ? s.lineTo(Math.cos(a) * r, Math.sin(a) * r) : s.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-      }
-      s.closePath();
-    } else s.absarc(0, 0, Ro, 0, Math.PI * 2, false);
-    const hole = new THREE.Path(); hole.absarc(0, 0, Ri, 0, Math.PI * 2, true); s.holes.push(hole);
-    const rd = Math.min(p.depth, 3);
-    const g = new THREE.ExtrudeGeometry(s, { depth: rd, bevelEnabled: false, curveSegments: 40 });
-    g.translate(hx, hy, 0); meshes.push(g); if (rd <= p.split + 1e-6) flat.add(g);
+    const Ri = Math.max(1.6, p.ringd * 0.18), overlap = 2, rd = Math.min(p.depth, 3);
+    const t = tabGeometry(p.shape, p.ringd, Ri, rd);
+    t.geo.computeBoundingBox(); const tb = t.geo.boundingBox;
+    const sx = overlap - tb.max.x, sy = H / 2 - (tb.min.y + tb.max.y) / 2;
+    t.geo.translate(sx, sy, 0);
+    meshes.push(t.geo); if (rd <= p.split + 1e-6) flat.add(t.geo);
+    const hx = t.hole[0] + sx, hy = t.hole[1] + sy;
     // cincin kunci logam (hanya preview, tidak ikut di STL)
-    const R = 9, ringGeo = new THREE.TorusGeometry(R, 0.8, 12, 56);
-    const ringMesh = new THREE.Mesh(ringGeo, metal);
+    const R = 9, ringMesh = new THREE.Mesh(new THREE.TorusGeometry(R, 0.8, 12, 56), metal);
     ringMesh.rotation.x = Math.PI / 2;
     ringMesh.position.set(hx + Ri * 0.4 - R, hy, rd / 2);
     hardware.add(ringMesh);
   }
 
+  // aksesori: posisi mengikuti preset, jarak ke nama maks 1 mm, disambung pelat tipis
+  accs.forEach(a => { a.bb = accBB(a); if (a.where) place(a, a.where); else clampAcc(a); });
+  const span = (a0, a1, n0, n1) => { const lo = Math.max(a0, n0), hi = Math.min(a1, n1); if (hi > lo) return [lo, hi, true]; return a0 >= n1 ? [n1 - 1.5, a0 + 1.5, false] : [a1 - 1.5, n0 + 1.5, false]; };
+  for (const a of accs) {
+    const X = span(a.x + a.bb.min.x, a.x + a.bb.max.x, 0, W), Y = span(a.y + a.bb.min.y, a.y + a.bb.max.y, 0, H);
+    if (X[2] && Y[2]) continue;
+    const g = new THREE.BoxGeometry(X[1] - X[0], Y[1] - Y[0], bd);
+    g.translate((X[0] + X[1]) / 2, (Y[0] + Y[1]) / 2, bd / 2); meshes.push(g); if (bd <= p.split + 1e-6) flat.add(g);
+  }
   const accItems = accs.map(a => ({ g: buildAccessory(a.type, a.size, p.depth, a.rot), acc: a }));
   const addPair = (g, flatPart, acc) => {
     const lo = new THREE.Mesh(g, flatPart ? matAll : matLow), hi = new THREE.Mesh(g, matHigh);
@@ -181,9 +181,9 @@ function updateDims() {
 
 function readParams() {
   return {
-    name: $('name').value, font: $('font').value, c1: $('c1').value, c2: $('c2').value,
+    name: $('name').value.slice(0, 8), font: $('font').value, c1: $('c1').value, c2: $('c2').value,
     size: +$('size').value, depth: +$('depth').value, split: +$('split').value, bevel: +$('bevel').value,
-    bar: $('bar').checked, spacing: +$('spacing').value, shape: $('shape').value, caps: $('caps').checked, ring: $('ring').checked, ringd: +$('ringd').value,
+    bar: true, spacing: +$('spacing').value, shape: $('shape').value, caps: $('caps').checked, ring: $('ring').checked, ringd: +$('ringd').value,
     fit: false,
   };
 }
@@ -195,10 +195,7 @@ for (const id in units) {
   const upd = () => out.textContent = (+el.value).toFixed(1) + (units[id] === 'u' ? '' : ' ' + units[id]);
   el.addEventListener('input', upd); upd();
 }
-const THEMES = {
-  desert: ['#6b4a2b', '#cdb27a'], od: ['#1f2218', '#6b7340'],
-  black: ['#2b2e33', '#9aa1a8'], navy: ['#e8e8e8', '#1f3a68'], video: ['#ececec', '#4a63d8'],
-};
+const THEMES = { bw: ['#1b1b1b', '#f2f2f2'], wb: ['#f2f2f2', '#1b1b1b'] };   // [bawah, atas]
 $('theme').addEventListener('input', () => { const t = THEMES[$('theme').value]; $('c1').value = t[0]; $('c2').value = t[1]; });
 document.querySelectorAll('input,select').forEach(el => el.addEventListener('input', rebuild));
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
@@ -226,17 +223,29 @@ $('dl').addEventListener('click', () => {
 // ---- aksesoris: daftar, preset posisi, geser di preview ----
 const accSel = $('acctype');
 for (const k in ACC) { const o = document.createElement('option'); o.value = k; o.textContent = ACC[k][0]; accSel.appendChild(o); }
+const GAP = 0.5, MAXGAP = 1;
+function accBB(a) { const g = buildAccessory(a.type, a.size, 1, a.rot); g.computeBoundingBox(); const b = g.boundingBox.clone(); g.dispose(); return b; }
 function place(a, where) {
-  const ov = 1.5, h = a.size / 2;
-  if (where === 'left')   { const edge = $('ring').checked ? 2 - $('ringd').value * 1.125 * 1.25 - 0 : 0; a.x = edge + ov - h - ($('ring').checked ? 0 : 0); a.y = textH / 2; }
-  if (where === 'right')  { a.x = textW - ov + h; a.y = textH / 2; }
-  if (where === 'top')    { a.x = textW / 2; a.y = textH - ov + h; }
-  if (where === 'bottom') { a.x = textW / 2; a.y = ov - h; }
+  a.bb = a.bb || accBB(a); const b = a.bb, cx = (b.min.x + b.max.x) / 2, cy = (b.min.y + b.max.y) / 2;
+  a.where = where;
+  if (where === 'right')  { a.x = textW + GAP - b.min.x; a.y = textH / 2 - cy; }
+  if (where === 'top')    { a.x = textW / 2 - cx;        a.y = textH + GAP - b.min.y; }
+  if (where === 'bottom') { a.x = textW / 2 - cx;        a.y = -GAP - b.max.y; }
 }
+function clampAcc(a) {   // jarak terjauh ke sisi nama = 1 mm
+  const b = a.bb;
+  if (a.x + b.min.x - textW > MAXGAP) a.x = textW + MAXGAP - b.min.x;
+  if (0 - (a.x + b.max.x) > MAXGAP)   a.x = -MAXGAP - b.max.x;
+  if (a.y + b.min.y - textH > MAXGAP) a.y = textH + MAXGAP - b.min.y;
+  if (0 - (a.y + b.max.y) > MAXGAP)   a.y = -MAXGAP - b.max.y;
+  a.x = Math.round(a.x * 10) / 10; a.y = Math.round(a.y * 10) / 10;
+}
+function updateAddBtn() { $('addacc').disabled = accs.length >= 2; $('addacc').textContent = accs.length >= 2 ? 'Maks. 2' : '+ Tambah'; }
 $('addacc').addEventListener('click', () => {
+  if (accs.length >= 2) return;
   const a = { id: ++accSeq, type: accSel.value, size: 12, rot: 0, x: 0, y: 0 };
-  place(a, 'right'); a.x += (accs.filter(q => q.x > textW).length) * (a.size * 0.9);
-  accs.push(a); renderAccList(); rebuild();
+  place(a, accs.some(q => q.where === 'right') ? 'top' : 'right');
+  accs.push(a); updateAddBtn(); renderAccList(); rebuild();
 });
 function renderAccList() {
   const box = $('acclist'); box.innerHTML = '';
@@ -246,20 +255,22 @@ function renderAccList() {
       <div class="row"><span class="lbl">Ukuran</span><input type="range" data-k="size" min="5" max="40" step="0.5" value="${a.size}"><output>${a.size.toFixed(1)}</output></div>
       <div class="row"><span class="lbl">Putar</span><input type="range" data-k="rot" min="-180" max="180" step="5" value="${a.rot}"><output>${a.rot}°</output></div>
       <div class="row"><span class="lbl">X / Y</span><input type="number" data-k="x" step="0.5" value="${a.x.toFixed(1)}"><input type="number" data-k="y" step="0.5" value="${a.y.toFixed(1)}"></div>
-      <div class="row presets"><button class="mini" data-p="left">◀ Kiri</button><button class="mini" data-p="right">Kanan ▶</button><button class="mini" data-p="top">▲ Atas</button><button class="mini" data-p="bottom">▼ Bawah</button></div>`;
+      <div class="row presets"><button class="mini" data-p="right">Kanan ▶</button><button class="mini" data-p="top">▲ Atas</button><button class="mini" data-p="bottom">▼ Bawah</button></div>`;
     box.appendChild(d);
   });
 }
 $('acclist').addEventListener('input', e => {
   const t = e.target, card = t.closest('.acc'); if (!card || !t.dataset.k) return;
   const a = accs.find(q => q.id == card.dataset.id); a[t.dataset.k] = +t.value;
+  if (t.dataset.k === 'x' || t.dataset.k === 'y') a.where = null;
+  a.bb = accBB(a);
   const out = t.parentElement.querySelector('output'); if (out) out.textContent = t.dataset.k === 'rot' ? t.value + '°' : (+t.value).toFixed(1);
   rebuild();
 });
 $('acclist').addEventListener('click', e => {
   const card = e.target.closest('.acc'); if (!card) return;
   const i = accs.findIndex(q => q.id == card.dataset.id);
-  if (e.target.classList.contains('del')) { accs.splice(i, 1); renderAccList(); rebuild(); }
+  if (e.target.classList.contains('del')) { accs.splice(i, 1); updateAddBtn(); renderAccList(); rebuild(); }
   else if (e.target.dataset.p) { place(accs[i], e.target.dataset.p); renderAccList(); rebuild(); }
 });
 // geser langsung di preview
@@ -278,17 +289,17 @@ renderer.domElement.addEventListener('pointerdown', e => {
 renderer.domElement.addEventListener('pointermove', e => {
   if (!drag) return;
   setNdc(e); if (!ray.ray.intersectPlane(zero, hit)) return;
-  drag.a.x = Math.round((hit.x + drag.dx) * 10) / 10; drag.a.y = Math.round((hit.y + drag.dy) * 10) / 10;
+  drag.a.where = null; drag.a.x = hit.x + drag.dx; drag.a.y = hit.y + drag.dy; drag.a.bb = drag.a.bb || accBB(drag.a); clampAcc(drag.a);
   (accMeshes.get(drag.a.id) || []).forEach(m => m.position.set(drag.a.x, drag.a.y, 0));
 });
-const endDrag = () => { if (!drag) return; drag = null; controls.enabled = true; renderAccList(); updateDims(); };
+const endDrag = () => { if (!drag) return; drag = null; controls.enabled = true; renderAccList(); rebuild(); };
 renderer.domElement.addEventListener('pointerup', endDrag);
 renderer.domElement.addEventListener('pointercancel', endDrag);
 renderer.domElement.addEventListener('pointermove', e => {
   if (drag) return; setNdc(e);
   renderer.domElement.style.cursor = ray.intersectObjects(model.children.filter(m => m.visible && m.userData.accId), false).length ? 'grab' : '';
 });
-window.__addAcc = (type, where) => { const a = { id: ++accSeq, type, size: 12, rot: 0, x: 0, y: 0 }; place(a, where); accs.push(a); renderAccList(); return rebuild(); };
+window.__addAcc = (type, where) => { if (accs.length >= 2) return; const a = { id: ++accSeq, type, size: 12, rot: 0, x: 0, y: 0 }; place(a, where); accs.push(a); updateAddBtn(); renderAccList(); return rebuild(); };
 
 resize(); rebuild();
 $('theme').dispatchEvent(new Event('input'));

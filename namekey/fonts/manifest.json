@@ -1,7 +1,8 @@
 [
-  { "name": "Krypthorn",       "file": "Krypthorn.ttf" },
-  { "name": "Castle Chunk",    "file": "CastleChunk.ttf" },
-  { "name": "Jingle Bubble",   "file": "JingleBubble.ttf" },
-  { "name": "Booo Doah",       "file": "BoooDoah.ttf" },
-  { "name": "Hugh is Life",    "file": "HughIsLife.ttf" }
+  { "name": "Black Ops One",  "file": "BlackOpsOne.ttf" },
+  { "name": "Castle Chunk",   "file": "CastleChunk.ttf" },
+  { "name": "Gamau Tidur",    "file": "GamauTidur.otf" },
+  { "name": "Grinched",       "file": "Grinched.otf" },
+  { "name": "Holly Candy",    "file": "HollyCandy.otf" },
+  { "name": "Love Letters",   "file": "LoveLetters.ttf" }
 ]
