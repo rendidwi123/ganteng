@@ -6,6 +6,7 @@ import { STLExporter } from './vendor/STLExporter.js';
 import { buildStencil } from './stencil.js';
 import { parseFont, buildOT } from './otfont.js';
 import { ACC, buildAccessory, tabGeometry } from './accessories.js';
+import ClipperLib from './vendor/clipper.module.js';
 import { THREE_FONTS, TTF_FONTS } from './fontdata.js';
 
 const $ = id => document.getElementById(id);
@@ -81,6 +82,29 @@ function resize() {
 new ResizeObserver(resize).observe(view);
 renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
 
+// ---- kesatuan model: bagian terpisah pada alas cetak (z=0) ----
+function outerComponents(parts) {          // parts: [{geo, x, y}]
+  const polys = [];
+  for (const { geo, x, y } of parts) {
+    const pos = geo.attributes.position, idx = geo.index, n = idx ? idx.count : pos.count;
+    const V = i => { const k = idx ? idx.getX(i) : i; return [pos.getX(k) + x, pos.getY(k) + y, pos.getZ(k)]; };
+    for (let i = 0; i < n; i += 3) {
+      const v = [V(i), V(i + 1), V(i + 2)];
+      if (!v.every(q => Math.abs(q[2]) < 1e-4)) continue;
+      let pts = v.map(q => ({ X: Math.round(q[0] * 1000), Y: Math.round(q[1] * 1000) }));
+      if (ClipperLib.Clipper.Area(pts) < 0) pts = pts.reverse();
+      polys.push(pts);
+    }
+  }
+  const c = new ClipperLib.Clipper(); c.AddPaths(polys, ClipperLib.PolyType.ptSubject, true);
+  const tree = new ClipperLib.PolyTree();
+  c.Execute(ClipperLib.ClipType.ctUnion, tree, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+  const out = [];
+  const walk = node => { for (const n of node.Childs()) { if (!n.IsHole()) { const pts = n.Contour(); const area = Math.abs(ClipperLib.Clipper.Area(pts)) / 1e6; if (area >= 0.5) out.push({ pts, area }); } walk(n); } };
+  walk(tree);
+  return out;
+}
+
 // ---- bangun model ----
 let first = true, seq = 0, lastW = 0, textW = 0, textH = 0;
 const accs = [];            // {id,type,size,rot,x,y}
@@ -122,6 +146,20 @@ async function rebuild() {
   {
     const g = new THREE.BoxGeometry(W, bh, bd); g.translate(W / 2, bh / 2, bd / 2); meshes.push(g); if (bd <= p.split + 1e-6) flat.add(g);
   }
+  // penyambung tipis (setebal pelat) yang selalu turun ke pelat nama: vertikal di x=px, lalu mendatar ke pelat
+  const LT = 2, yb = bh / 2;
+  const slab = (x0, x1, y0, y1) => {
+    if (x1 - x0 < 0.05 || y1 - y0 < 0.05) return;
+    const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, bd); g.translate((x0 + x1) / 2, (y0 + y1) / 2, bd / 2);
+    meshes.push(g); if (bd <= p.split + 1e-6) flat.add(g);
+  };
+  const linkToPlate = (px, y0, y1) => {
+    if (window.__noLink) return;   // hanya untuk kontrol uji
+    slab(px - LT / 2, px + LT / 2, Math.min(yb - LT / 2, y0), Math.max(yb + LT / 2, y1));
+    const xb = Math.min(Math.max(px, LT), W - LT);
+    slab(Math.min(px, xb) - LT / 2, Math.max(px, xb) + LT / 2, yb - LT / 2, yb + LT / 2);
+  };
+
   hardware.clear();
   if (p.ring) {
     const Ri = Math.max(1.6, p.ringd * 0.18), overlap = 2, rd = Math.min(p.depth, 3);
@@ -131,6 +169,7 @@ async function rebuild() {
     t.geo.translate(sx, sy, 0);
     meshes.push(t.geo); if (rd <= p.split + 1e-6) flat.add(t.geo);
     const hx = t.hole[0] + sx, hy = t.hole[1] + sy;
+    linkToPlate(hx + Ri + 1.5, hy, hy);   // selalu tersambung ke pelat, apa pun bentuk pangkalnya
     // cincin kunci logam (hanya preview, tidak ikut di STL)
     const R = 9, ringMesh = new THREE.Mesh(new THREE.TorusGeometry(R, 0.8, 12, 56), metal);
     ringMesh.rotation.x = Math.PI / 2;
@@ -140,14 +179,25 @@ async function rebuild() {
 
   // aksesori: posisi mengikuti preset, jarak ke nama maks 1 mm, disambung pelat tipis
   accs.forEach(a => { a.bb = accBB(a); if (a.where) place(a, a.where); else clampAcc(a); });
-  const span = (a0, a1, n0, n1) => { const lo = Math.max(a0, n0), hi = Math.min(a1, n1); if (hi > lo) return [lo, hi, true]; return a0 >= n1 ? [n1 - 1.5, a0 + 1.5, false] : [a1 - 1.5, n0 + 1.5, false]; };
   for (const a of accs) {
-    const X = span(a.x + a.bb.min.x, a.x + a.bb.max.x, 0, W), Y = span(a.y + a.bb.min.y, a.y + a.bb.max.y, 0, H);
-    if (X[2] && Y[2]) continue;
-    const g = new THREE.BoxGeometry(X[1] - X[0], Y[1] - Y[0], bd);
-    g.translate((X[0] + X[1]) / 2, (Y[0] + Y[1]) / 2, bd / 2); meshes.push(g); if (bd <= p.split + 1e-6) flat.add(g);
+    const x0 = a.x + a.bb.min.x, x1 = a.x + a.bb.max.x, y0 = a.y + a.bb.min.y, y1 = a.y + a.bb.max.y;
+    if (x1 > 0 && x0 < W && y0 < bh && y1 > 0) continue;       // sudah menumpang langsung di pelat
+    linkToPlate((x0 + x1) / 2, y0, y1);
   }
   const accItems = accs.map(a => ({ g: buildAccessory(a.type, a.size, p.depth, a.rot), acc: a }));
+  // bagian yang masih terpisah dari pelat (huruf stensil, garis dasar naik-turun, pulau ornamen) diikat dengan tiang tipis
+  {
+    const comps = outerComponents([...meshes.map(g => ({ geo: g, x: 0, y: 0 })), ...accItems.map(it => ({ geo: it.g, x: it.acc.x, y: it.acc.y }))]);
+    if (comps.length > 1) {
+      const main = comps.reduce((m, c) => c.area > m.area ? c : m);
+      for (const c of comps) {
+        if (c === main) continue;
+        const low = c.pts.reduce((m, q) => q.Y < m.Y ? q : m);
+        const lx = low.X / 1000, ly = low.Y / 1000;
+        slab(lx - 0.8, lx + 0.8, 0, ly + 1.5);
+      }
+    }
+  }
   const addPair = (g, flatPart, acc) => {
     const lo = new THREE.Mesh(g, flatPart ? matAll : matLow), hi = new THREE.Mesh(g, matHigh);
     hi.userData.dup = true; hi.visible = !flatPart;
@@ -334,5 +384,11 @@ window.__addAcc = (type, where) => { if (accs.length >= 2) return; const a = { i
 resize(); rebuild();
 $('theme').dispatchEvent(new Event('input'));
 window.__topView = () => { const bx = new THREE.Box3().setFromObject(model), c = bx.getCenter(new THREE.Vector3()); camera.position.set(c.x, c.y - 1, bx.getSize(new THREE.Vector3()).x * 1.05 + 10); controls.target.copy(c); controls.update(); };
+// diagnostik: jumlah bagian terpisah pada alas cetak (harus 1 agar semuanya menyatu)
+window.__components = () => {
+  const comps = outerComponents(model.children.filter(m => !m.userData.dup).map(m => ({ geo: m.geometry, x: m.position.x, y: m.position.y })));
+  window.__compBoxes = comps.map(c => { const xs = c.pts.map(v => v.X / 1000), ys = c.pts.map(v => v.Y / 1000); return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map(v => +v.toFixed(1)); });
+  return comps.length;
+};
 window.__ready = () => seq > 0 && model.children.length > 0;
 window.__stl = () => { const s = makeStl(); return s.blob.size; };
