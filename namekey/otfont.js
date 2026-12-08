@@ -35,21 +35,27 @@ function flatten(path, steps = 10) {
 const area = p => Math.abs(ClipperLib.Clipper.Area(p)) / (SC * SC);
 const toPath = pts => { const p = new THREE.Path(); pts.forEach((q, i) => i ? p.lineTo(q.X / SC, q.Y / SC) : p.moveTo(q.X / SC, q.Y / SC)); p.closePath(); return p; };
 
-function solidShapes(path, r, minHole, islandMaxY) {
+function solidShapes(path, r, minHole) {
   const polys = flatten(path);
   if (!polys.length) return [];
   const c = new ClipperLib.Clipper(); c.AddPaths(polys, ClipperLib.PolyType.ptSubject, true);
   const u = new ClipperLib.Paths(); c.Execute(ClipperLib.ClipType.ctUnion, u, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
-  const co = new ClipperLib.ClipperOffset(2, 0.25 * SC / 10);
-  co.AddPaths(u, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
-  const tree = new ClipperLib.PolyTree(); co.Execute(tree, r * SC);
+  const tree = new ClipperLib.PolyTree();
+  if (r > 0) {
+    const co = new ClipperLib.ClipperOffset(2, 0.25 * SC / 10);
+    co.AddPaths(u, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
+    co.Execute(tree, r * SC);
+  } else {   // hanya normalisasi arah kontur (lubang vs badan) tanpa menebalkan
+    const c2 = new ClipperLib.Clipper(); c2.AddPaths(polys, ClipperLib.PolyType.ptSubject, true);
+    c2.Execute(ClipperLib.ClipType.ctUnion, tree, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+  }
   const out = [];
   const walk = (node, depth) => {
     for (const n of node.Childs()) {
       const pts = n.Contour(), isHole = n.IsHole();
       if (!isHole) {
         // pulau (di dalam lubang, depth>=2) hanya dipertahankan bila menyentuh area pelat
-        const keepIsland = depth < 2 || (Math.min(...pts.map(q => q.Y)) / SC <= islandMaxY && area(pts) > 1.5);
+        const keepIsland = depth < 2 || area(pts) > 0.6;   // ornamen dipertahankan
         if (!keepIsland) continue;
         const shape = new THREE.Shape(); toPath(pts).getPoints().forEach((q, i) => i ? shape.lineTo(q.x, q.y) : shape.moveTo(q.x, q.y)); shape.closePath();
         for (const h of n.Childs()) if (h.IsHole() && area(h.Contour()) >= minHole) shape.holes.push(toPath(h.Contour()));
@@ -74,7 +80,7 @@ export function buildOT(font, text, size, depth, spacing, bev, solid = 0) {
     const gl = font.charToGlyph(ch);
     const adv = font.getAdvanceWidth(ch, fs);
     const gp = gl.getPath(x, 0, fs);
-    const shapes = solid > 0 ? solidShapes(gp, solid, size * size * (solid >= 0.8 ? 0.12 : 0.03), Math.max(2, size * 0.28)) : glyphShapes(gp);
+    const shapes = solidShapes(gp, solid, 1.0);   // selalu lewat Clipper: arah kontur font OTF/TTF berbeda-beda
     if (shapes.length) {
       const g = new THREE.ExtrudeGeometry(shapes, {
         depth: Math.max(0.2, depth - 2 * bev), curveSegments: 10,
