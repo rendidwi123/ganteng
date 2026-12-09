@@ -74,7 +74,7 @@ new ResizeObserver(resize).observe(view);
 renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
 
 // ---- kesatuan model: bagian terpisah pada alas cetak (z=0) ----
-function outerComponents(parts) {          // parts: [{geo, x, y}]
+function footprintPolys(parts) {          // parts: [{geo, x, y}] -> segitiga alas (z=0) sebagai poligon bilangan bulat
   const polys = [];
   for (const { geo, x, y } of parts) {
     const pos = geo.attributes.position, idx = geo.index, n = idx ? idx.count : pos.count;
@@ -87,6 +87,14 @@ function outerComponents(parts) {          // parts: [{geo, x, y}]
       polys.push(pts);
     }
   }
+  return polys;
+}
+function unionPaths(polys) {
+  const c = new ClipperLib.Clipper(); c.AddPaths(polys, ClipperLib.PolyType.ptSubject, true);
+  const out = []; c.Execute(ClipperLib.ClipType.ctUnion, out, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+  return out;
+}
+function compsOf(polys) {
   const c = new ClipperLib.Clipper(); c.AddPaths(polys, ClipperLib.PolyType.ptSubject, true);
   const tree = new ClipperLib.PolyTree();
   c.Execute(ClipperLib.ClipType.ctUnion, tree, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
@@ -95,6 +103,7 @@ function outerComponents(parts) {          // parts: [{geo, x, y}]
   walk(tree);
   return out;
 }
+function outerComponents(parts) { return compsOf(footprintPolys(parts)); }
 
 // ---- bangun model ----
 let first = true, seq = 0, lastW = 0, textW = 0, textH = 0;
@@ -103,7 +112,7 @@ const accMeshes = new Map();
 let accSeq = 0;
 let autoSize = 15, modelW = 0;
 const MAXLEN = 110;      // panjang total maksimal (mm); huruf mengecil otomatis bila lebih
-async function rebuild(t) {
+async function rebuild(t, quick) {
   const tries = typeof t === 'number' ? t : 0;
   if (tries === 0) autoSize = 15;
   const my = ++seq;
@@ -135,6 +144,13 @@ async function rebuild(t) {
   tg.computeBoundingBox();
   const W = tg.boundingBox.max.x, H = tg.boundingBox.max.y;
   textW = W; textH = H;
+  {   // perkiraan awal: bila teks + pangkal sudah lebih dari batas, kecilkan dulu tanpa membangun bagian lain (hemat waktu)
+    const extra = p.ring ? p.ringd : 0;
+    if (W + extra > MAXLEN + 0.05 && tries < 6 && autoSize > 4) {
+      autoSize = Math.max(4, autoSize * (MAXLEN - extra) / W * 0.995);
+      return rebuild(tries + 1, true);
+    }
+  }
   const meshes = [tg]; const flat = new Set(); // bagian yang tidak punya lapisan atas
 
   const bh = Math.max(2, H * 0.28), bd = Math.min(p.depth, Math.max(1.2, Math.min(p.split || 1.2, p.depth)));
@@ -181,34 +197,42 @@ async function rebuild(t) {
   }
   const accItems = accs.map(a => ({ g: buildAccessory(a.type, a.size, p.depth, a.rot), acc: a }));
   // bagian yang masih terpisah (huruf stensil seperti Z Black Ops, apostrof, pulau ornamen) diikat dengan jembatan tebal ke bagian terdekat
-  {
+  if (!quick) {
     const BW = 3;
-    const dense = pts => { const o = []; for (let i = 0; i < pts.length; i++) { const A = pts[i], B = pts[(i + 1) % pts.length], n = Math.max(1, Math.ceil(Math.hypot(B.X - A.X, B.Y - A.Y) / 700)); for (let k = 0; k < n; k++) o.push([(A.X + (B.X - A.X) * k / n) / 1000, (A.Y + (B.Y - A.Y) * k / n) / 1000]); } return o; };
-    for (let it = 0; it < 8; it++) {
-      const comps = outerComponents([...meshes.map(g => ({ geo: g, x: 0, y: 0 })), ...accItems.map(i2 => ({ geo: i2.g, x: i2.acc.x, y: i2.acc.y }))]);
+    const dense = pts => { const o = []; for (let i = 0; i < pts.length; i++) { const A = pts[i], B = pts[(i + 1) % pts.length], n = Math.max(1, Math.ceil(Math.hypot(B.X - A.X, B.Y - A.Y) / 1500)); for (let k = 0; k < n; k++) o.push([(A.X + (B.X - A.X) * k / n) / 1000, (A.Y + (B.Y - A.Y) * k / n) / 1000]); } return o; };
+    const over = (q, m, d) => {
+      const L = d + BW, ang = Math.atan2(m[1] - q[1], m[0] - q[0]), cx = (q[0] + m[0]) / 2, cy = (q[1] + m[1]) / 2;
+      const hx = Math.abs(L / 2 * Math.cos(ang)) + Math.abs(BW / 2 * Math.sin(ang)), hy = Math.abs(L / 2 * Math.sin(ang)) + Math.abs(BW / 2 * Math.cos(ang));
+      return Math.max(0, -(cy - hy), cy + hy - H, -(cx - hx), cx + hx - W);
+    };
+    const base = unionPaths(footprintPolys([...meshes.map(g => ({ geo: g, x: 0, y: 0 })), ...accItems.map(i2 => ({ geo: i2.g, x: i2.acc.x, y: i2.acc.y }))]));
+    const bridges = [];
+    for (let it = 0; it < 12; it++) {
+      const comps = compsOf([...base, ...bridges]);
       if (comps.length < 2) break;
-      const main = comps.reduce((m, c) => c.area > m.area ? c : m);
-      const mp = dense(main.pts);
-      let best = null;
-      const over = (q, m, d) => {
-        const L = d + BW, ang = Math.atan2(m[1] - q[1], m[0] - q[0]), cx = (q[0] + m[0]) / 2, cy = (q[1] + m[1]) / 2;
-        const hx = Math.abs(L / 2 * Math.cos(ang)) + Math.abs(BW / 2 * Math.sin(ang)), hy = Math.abs(L / 2 * Math.sin(ang)) + Math.abs(BW / 2 * Math.cos(ang));
-        return Math.max(0, -(cy - hy), cy + hy - H, -(cx - hx), cx + hx - W);
-      };
-      for (const c of comps) {
-        if (c === main) continue;
-        for (const q of dense(c.pts)) for (const m of mp) {
-          const d = Math.hypot(q[0] - m[0], q[1] - m[1]);
-          if (best && d > best.s) continue;
-          const s = d + 4 * over(q, m, d);
-          if (!best || s < best.s) best = { s, d, q, m };
-        }
-      }
-      const [qx, qy] = best.q, [mx, my2] = best.m;
-      const len = best.d + BW, ang = Math.atan2(my2 - qy, mx - qx);
-      const g = new THREE.BoxGeometry(len, BW, bd);
-      g.rotateZ(ang); g.translate((qx + mx) / 2, (qy + my2) / 2, bd / 2);
-      meshes.push(g); if (bd <= p.split + 1e-6) flat.add(g);
+      const D = comps.map(c => dense(c.pts));
+      const done = new Set();
+      comps.forEach((c, ci) => {            // tiap bagian dihubungkan ke bagian lain yang terdekat
+        let best = null;
+        comps.forEach((o, oi) => {
+          if (oi === ci) return;
+          for (const q of D[ci]) for (const m of D[oi]) {
+            const dx = q[0] - m[0], dy = q[1] - m[1], d2 = dx * dx + dy * dy;
+            if (best && d2 > best.s2) continue;
+            const d = Math.sqrt(d2);
+            const s = d + 4 * over(q, m, d);
+            if (!best || s < best.s) best = { s, s2: s * s, d, q, m, oi };
+          }
+        });
+        const key = Math.min(ci, best.oi) + '-' + Math.max(ci, best.oi);
+        if (done.has(key)) return; done.add(key);
+        const [qx, qy] = best.q, [mx, my2] = best.m;
+        const g = new THREE.BoxGeometry(best.d + BW, BW, bd);
+        const ang = Math.atan2(my2 - qy, mx - qx), cx = (qx + mx) / 2, cy = (qy + my2) / 2, hl = (best.d + BW) / 2, hw = BW / 2, ca = Math.cos(ang), sa = Math.sin(ang);
+        g.rotateZ(ang); g.translate(cx, cy, bd / 2);
+        bridges.push([[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]].map(([u, v]) => ({ X: Math.round((cx + u * ca - v * sa) * 1000), Y: Math.round((cy + u * sa + v * ca) * 1000) })));
+        meshes.push(g); if (bd <= p.split + 1e-6) flat.add(g);
+      });
     }
   }
   const addPair = (g, flatPart, acc) => {
@@ -225,10 +249,11 @@ async function rebuild(t) {
   matLow.color.set(p.c1); matAll.color.set(p.c1); matHigh.color.set(p.c2);
 
   const ctr = updateDims();
-  if (modelW > MAXLEN + 0.05 && tries < 8 && autoSize > 4) {
+  if (modelW > MAXLEN + 0.05 && tries < 6 && autoSize > 4) {
     autoSize = Math.max(4, autoSize * MAXLEN / modelW * 0.997);
-    return rebuild(tries + 1);
+    return rebuild(tries + 1, true);        // lintasan cepat tanpa jembatan sampai ukuran pas
   }
+  if (quick) { return rebuild(tries + 1, false); }   // lintasan akhir lengkap pada ukuran final
   if (first || Math.abs(W - lastW) > 1) {
     const d = ((W + 20) / 2) / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect) * 1.05 + 10;   // muat di lebar layar (laptop & HP)
     camera.position.set(ctr.x - d * 0.12, ctr.y - d * 0.55, d * 0.8);
