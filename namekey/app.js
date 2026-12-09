@@ -94,7 +94,13 @@ function unionPaths(polys) {
   const out = []; c.Execute(ClipperLib.ClipType.ctUnion, out, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
   return out;
 }
-function compsOf(polys) {
+function compsOf(polys0) {
+  // pertama gabungkan, lalu susutkan 0,05 mm: bagian yang hanya bersentuhan di garis/titik dihitung terpisah (slicer juga memperlakukannya terpisah)
+  const polys = (() => {
+    const u = unionPaths(polys0), co = new ClipperLib.ClipperOffset(2, 0.25 * 1000), out = [];
+    co.AddPaths(u, ClipperLib.JoinType.jtMiter, ClipperLib.EndType.etClosedPolygon); co.Execute(out, -50);
+    return out;
+  })();
   const c = new ClipperLib.Clipper(); c.AddPaths(polys, ClipperLib.PolyType.ptSubject, true);
   const tree = new ClipperLib.PolyTree();
   c.Execute(ClipperLib.ClipType.ctUnion, tree, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
