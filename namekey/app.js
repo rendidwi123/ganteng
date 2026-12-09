@@ -101,7 +101,11 @@ let first = true, seq = 0, lastW = 0, textW = 0, textH = 0;
 const accs = [];            // {id,type,size,rot,x,y}
 const accMeshes = new Map();
 let accSeq = 0;
-async function rebuild() {
+let autoSize = 15, modelW = 0;
+const MAXLEN = 110;      // panjang total maksimal (mm); huruf mengecil otomatis bila lebih
+async function rebuild(t) {
+  const tries = typeof t === 'number' ? t : 0;
+  if (tries === 0) autoSize = 15;
   const my = ++seq;
   const p = readParams();
   const FD = FONTS[p.font] || FONTS.stencil;
@@ -176,17 +180,35 @@ async function rebuild() {
     linkToPlate((x0 + x1) / 2, y0, y1);
   }
   const accItems = accs.map(a => ({ g: buildAccessory(a.type, a.size, p.depth, a.rot), acc: a }));
-  // bagian yang masih terpisah dari pelat (huruf stensil, garis dasar naik-turun, pulau ornamen) diikat dengan tiang tipis
+  // bagian yang masih terpisah (huruf stensil seperti Z Black Ops, apostrof, pulau ornamen) diikat dengan jembatan tebal ke bagian terdekat
   {
-    const comps = outerComponents([...meshes.map(g => ({ geo: g, x: 0, y: 0 })), ...accItems.map(it => ({ geo: it.g, x: it.acc.x, y: it.acc.y }))]);
-    if (comps.length > 1) {
+    const BW = 3;
+    const dense = pts => { const o = []; for (let i = 0; i < pts.length; i++) { const A = pts[i], B = pts[(i + 1) % pts.length], n = Math.max(1, Math.ceil(Math.hypot(B.X - A.X, B.Y - A.Y) / 700)); for (let k = 0; k < n; k++) o.push([(A.X + (B.X - A.X) * k / n) / 1000, (A.Y + (B.Y - A.Y) * k / n) / 1000]); } return o; };
+    for (let it = 0; it < 8; it++) {
+      const comps = outerComponents([...meshes.map(g => ({ geo: g, x: 0, y: 0 })), ...accItems.map(i2 => ({ geo: i2.g, x: i2.acc.x, y: i2.acc.y }))]);
+      if (comps.length < 2) break;
       const main = comps.reduce((m, c) => c.area > m.area ? c : m);
+      const mp = dense(main.pts);
+      let best = null;
+      const over = (q, m, d) => {
+        const L = d + BW, ang = Math.atan2(m[1] - q[1], m[0] - q[0]), cx = (q[0] + m[0]) / 2, cy = (q[1] + m[1]) / 2;
+        const hx = Math.abs(L / 2 * Math.cos(ang)) + Math.abs(BW / 2 * Math.sin(ang)), hy = Math.abs(L / 2 * Math.sin(ang)) + Math.abs(BW / 2 * Math.cos(ang));
+        return Math.max(0, -(cy - hy), cy + hy - H, -(cx - hx), cx + hx - W);
+      };
       for (const c of comps) {
         if (c === main) continue;
-        const low = c.pts.reduce((m, q) => q.Y < m.Y ? q : m);
-        const lx = low.X / 1000, ly = low.Y / 1000;
-        slab(lx - 0.8, lx + 0.8, 0, ly + 1.5);
+        for (const q of dense(c.pts)) for (const m of mp) {
+          const d = Math.hypot(q[0] - m[0], q[1] - m[1]);
+          if (best && d > best.s) continue;
+          const s = d + 4 * over(q, m, d);
+          if (!best || s < best.s) best = { s, d, q, m };
+        }
       }
+      const [qx, qy] = best.q, [mx, my2] = best.m;
+      const len = best.d + BW, ang = Math.atan2(my2 - qy, mx - qx);
+      const g = new THREE.BoxGeometry(len, BW, bd);
+      g.rotateZ(ang); g.translate((qx + mx) / 2, (qy + my2) / 2, bd / 2);
+      meshes.push(g); if (bd <= p.split + 1e-6) flat.add(g);
     }
   }
   const addPair = (g, flatPart, acc) => {
@@ -203,6 +225,10 @@ async function rebuild() {
   matLow.color.set(p.c1); matAll.color.set(p.c1); matHigh.color.set(p.c2);
 
   const ctr = updateDims();
+  if (modelW > MAXLEN + 0.05 && tries < 8 && autoSize > 4) {
+    autoSize = Math.max(4, autoSize * MAXLEN / modelW * 0.997);
+    return rebuild(tries + 1);
+  }
   if (first || Math.abs(W - lastW) > 1) {
     const d = ((W + 20) / 2) / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect) * 1.05 + 10;   // muat di lebar layar (laptop & HP)
     camera.position.set(ctr.x - d * 0.12, ctr.y - d * 0.55, d * 0.8);
@@ -216,6 +242,7 @@ function updateDims() {
   const box = new THREE.Box3();
   model.children.filter(m => !m.userData.dup).forEach(m => box.union(new THREE.Box3().setFromObject(m)));
   const size = box.getSize(new THREE.Vector3());
+  modelW = size.x;
   $('dims').textContent = `${size.x.toFixed(1)} × ${size.y.toFixed(1)} × ${size.z.toFixed(1)} mm`;
   return box.getCenter(new THREE.Vector3());
 }
@@ -223,7 +250,7 @@ function updateDims() {
 function readParams() {
   return {
     name: $('name').value.slice(0, 8), font: $('font').value, c1: $('c1').value, c2: $('c2').value,
-    size: 15, depth: 10, split: 5, bevel: +$('bevel').value,
+    size: autoSize, depth: 10, split: 5, bevel: +$('bevel').value,
     bar: true, spacing: +$('spacing').value, shape: $('shape').value, caps: $('caps').checked, ring: $('ring').checked, ringd: +$('ringd').value,
     fit: false,
   };
