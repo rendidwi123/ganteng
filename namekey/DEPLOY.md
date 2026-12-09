@@ -30,9 +30,9 @@ Simpan gambar QRIS sebagai `namekey/qris.png` (atau `.jpg` / `.webp`, lalu ubah 
 Tanpa file itu halaman menampilkan kotak "QRIS akan tampil di sini".
 
 ## Alur pemesanan
-Pemesan mengisi nama gantungan, Nama Lengkap, Cohort, membayar Rp 12.000 lewat QRIS, lalu mengunggah bukti.
+Pemesan memilih ukuran (Kecil Rp 7.000: panjang maks. 60 mm, tebal 7 mm, tinggi total maks. 17 mm; Besar Rp 12.000: panjang maks. 110 mm, tebal 10 mm), mengisi nama gantungan, Nama Lengkap, Cohort, membayar sesuai ukuran lewat QRIS, lalu mengunggah bukti.
 Tombol **PESAN SEKARANG** baru aktif setelah semuanya terisi. Telegram Anda menerima dua pesan:
-1. Foto bukti pembayaran, dengan keterangan `Nama Lengkap`, `Cohort`, `Bukti Pembayaran (Rp 12.000)`
+1. Foto bukti pembayaran, dengan keterangan `Nama Lengkap`, `Cohort`, `Ukuran`, `Bukti Pembayaran (Rp 7.000 atau Rp 12.000)`
 2. File `.stl`, dengan keterangan `Nama Lengkap`, `Cohort`, `File STL`
 
 ### Cek nominal otomatis (OCR)

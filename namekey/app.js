@@ -71,7 +71,7 @@ function resize() {
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 new ResizeObserver(resize).observe(view);
-renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+renderer.setAnimationLoop(() => { if (!view.clientWidth) return; controls.update(); renderer.render(scene, camera); });   // tidak digambar saat layar pilihan ukuran tampil
 
 // ---- kesatuan model: bagian terpisah pada alas cetak (z=0) ----
 function footprintPolys(parts) {          // parts: [{geo, x, y}] -> segitiga alas (z=0) sebagai poligon bilangan bulat
@@ -117,7 +117,13 @@ const accs = [];            // {id,type,size,rot,x,y}
 const accMeshes = new Map();
 let accSeq = 0;
 let autoSize = 15, modelW = 0;
-const MAXLEN = 110;      // panjang total maksimal (mm); huruf mengecil otomatis bila lebih
+const SIZES = {
+  kecil: { label: 'Kecil', maxLen: 60, maxH: 17, depth: 7, price: 7000 },
+  besar: { label: 'Besar', maxLen: 110, maxH: 0, depth: 10, price: 12000 },
+};
+let sizeKey = 'besar';
+const SZ = () => SIZES[sizeKey];
+const rupiah = n => 'Rp ' + n.toLocaleString('id-ID');
 async function rebuild(t, quick) {
   const tries = typeof t === 'number' ? t : 0;
   if (tries === 0) autoSize = 15;
@@ -152,8 +158,9 @@ async function rebuild(t, quick) {
   textW = W; textH = H;
   {   // perkiraan awal: bila teks + pangkal sudah lebih dari batas, kecilkan dulu tanpa membangun bagian lain (hemat waktu)
     const extra = p.ring ? p.ringd : 0;
-    if (W + extra > MAXLEN + 0.05 && tries < 6 && autoSize > 4) {
-      autoSize = Math.max(4, autoSize * (MAXLEN - extra) / W * 0.995);
+    const { maxLen, maxH } = SZ();
+    if ((W + extra > maxLen + 0.05 || (maxH && H > maxH + 0.05)) && tries < 6 && autoSize > 4) {
+      autoSize = Math.max(4, autoSize * Math.min((maxLen - extra) / W, maxH ? maxH / H : 9) * 0.995);
       return rebuild(tries + 1, true);
     }
   }
@@ -256,8 +263,8 @@ async function rebuild(t, quick) {
   matLow.color.set(p.c1); matAll.color.set(p.c1); matHigh.color.set(p.c2);
 
   const ctr = updateDims();
-  if (modelW > MAXLEN + 0.05 && tries < 6 && autoSize > 4) {
-    autoSize = Math.max(4, autoSize * MAXLEN / modelW * 0.997);
+  if (modelW > SZ().maxLen + 0.05 && tries < 6 && autoSize > 4) {
+    autoSize = Math.max(4, autoSize * SZ().maxLen / modelW * 0.997);
     return rebuild(tries + 1, true);        // lintasan cepat tanpa jembatan sampai ukuran pas
   }
   if (quick) { return rebuild(tries + 1, false); }   // lintasan akhir lengkap pada ukuran final
@@ -282,7 +289,7 @@ function updateDims() {
 function readParams() {
   return {
     name: $('name').value.slice(0, 8), font: $('font').value, c1: $('c1').value, c2: $('c2').value,
-    size: autoSize, depth: 10, split: 5, bevel: +$('bevel').value,
+    size: autoSize, depth: SZ().depth, split: 5, bevel: +$('bevel').value,
     bar: true, spacing: +$('spacing').value, shape: $('shape').value, caps: $('caps').checked, ring: $('ring').checked, ringd: +$('ringd').value,
     fit: false,
   };
@@ -330,8 +337,8 @@ function renderOcr() {
   const set = (t, c) => { el.textContent = t; el.style.color = c || ''; };
   wrap.hidden = ocr.state !== 'fail';
   if (ocr.state === 'reading') set('Membaca bukti pembayaran…');
-  else if (ocr.state === 'ok') set('✓ Nominal Rp 12.000 terbaca' + (ocr.success ? ' dan status berhasil terdeteksi.' : '.'), '#12a58a');
-  else if (ocr.state === 'fail') set(ocr.reason === 'unavailable' ? 'Pembacaan otomatis tidak tersedia di perangkat ini.' : 'Nominal Rp 12.000 tidak terbaca di gambar. Gunakan screenshot yang jelas dan memperlihatkan nominalnya.', '#c0392b');
+  else if (ocr.state === 'ok') set('✓ Nominal ' + rupiah(SZ().price) + ' terbaca' + (ocr.success ? ' dan status berhasil terdeteksi.' : '.'), '#12a58a');
+  else if (ocr.state === 'fail') set(ocr.reason === 'unavailable' ? 'Pembacaan otomatis tidak tersedia di perangkat ini.' : 'Nominal ' + rupiah(SZ().price) + ' tidak terbaca di gambar. Gunakan screenshot yang jelas dan memperlihatkan nominalnya.', '#c0392b');
   else set('');
   $('order').disabled = !orderReady();
 }
@@ -340,7 +347,7 @@ async function runOcr() {
   $('manual').checked = false;
   if (!f || !f.type.startsWith('image/') || f.size > MAX_PROOF) { ocr = { state: 'idle', success: false }; return renderOcr(); }
   ocr = { state: 'reading', success: false }; renderOcr();
-  const r = await checkProof(f);
+  const r = await checkProof(f, SZ().price);
   if (my !== ocrSeq) return;          // gambar sudah diganti
   ocr = r; renderOcr();
 }
@@ -364,7 +371,7 @@ $('order').addEventListener('click', async () => {
   const fd = new FormData();
   fd.set('nama', $('fullname').value.trim()); fd.set('cohort', $('cohort').value.trim());
   fd.set('name', s.safe); fd.set('stl', s.blob, s.filename); fd.set('proof', $('proof').files[0]);
-  fd.set('warna', $('theme').value); fd.set('cek', ocr.state === 'ok' ? (ocr.success ? 'ok_success' : 'ok') : 'manual'); fd.set('website', $('website').value);
+  fd.set('ukuran', sizeKey); fd.set('warna', $('theme').value); fd.set('cek', ocr.state === 'ok' ? (ocr.success ? 'ok_success' : 'ok') : 'manual'); fd.set('website', $('website').value);
   $('order').disabled = true; say('Mengirim pesanan…');
   try {
     const r = await fetch('api/send', { method: 'POST', body: fd });
@@ -378,6 +385,24 @@ $('order').addEventListener('click', async () => {
   } catch { say('Tidak bisa terhubung ke server.', false); }
   $('order').disabled = !orderReady();
 });
+
+// ---- pilihan ukuran (kecil / besar) sebelum masuk menu utama ----
+function applySize() {
+  const s = SZ();
+  document.querySelectorAll('.price').forEach(e => { e.textContent = rupiah(s.price); });
+  $('sizelabel').textContent = s.label; $('sizeprice').textContent = rupiah(s.price);
+}
+function chooseSize(key) {
+  const changed = key !== sizeKey;
+  sizeKey = key; applySize();
+  $('picker').hidden = true; $('main').hidden = false;
+  resize(); first = true; rebuild();
+  if (changed) { refreshOrder(); if ($('proof').files[0]) runOcr(); renderOcr(); }
+}
+document.querySelectorAll('.pick').forEach(b => b.addEventListener('click', () => chooseSize(b.dataset.size)));
+$('changesize').addEventListener('click', () => { $('main').hidden = true; $('picker').hidden = false; window.scrollTo(0, 0); });
+window.__size = chooseSize;
+applySize();
 
 // ---- aksesoris: daftar, preset posisi, geser di preview ----
 const accSel = $('acctype');

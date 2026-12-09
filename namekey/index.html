@@ -46,6 +46,13 @@
   .qris-ph { border:2px dashed var(--line); border-radius:8px; padding:36px 10px; color:var(--mute); font-size:13px; }
   .dl.alt { background:#fff; color:var(--accent); border:1px solid var(--accent); margin-top:0; }
   .dl:hover { filter:brightness(.95); }
+  .pick-title { font-size:15px; font-weight:700; text-align:center; margin:18px 0 12px; }
+  .pick { display:block; width:100%; text-align:center; margin:0 0 12px; padding:18px 14px; font:inherit; cursor:pointer; border-radius:12px; border:2px solid var(--c); background:color-mix(in srgb, var(--c) 9%, #fff); color:#1b1b1b; }
+  .pick:hover, .pick:focus-visible { background:color-mix(in srgb, var(--c) 18%, #fff); outline:none; }
+  .pk-name { display:block; font-size:22px; font-weight:800; letter-spacing:.06em; color:var(--c); }
+  .pk-info { display:block; font-size:13px; line-height:1.5; margin:6px 0 8px; color:var(--mute); }
+  .pk-price { display:inline-block; font-size:18px; font-weight:800; color:#fff; background:var(--c); border-radius:999px; padding:5px 16px; }
+  .sizebar { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:13px; margin:2px 0 10px; }
   .note { font-size:12px; color:var(--mute); margin:8px 2px 0; line-height:1.5; }
 </style>
 </head>
@@ -53,6 +60,23 @@
 <div class="wrap">
   <h1>BUAT NAMAMU</h1>
   <span class="brand">KEYCHAIN NAME TAG 3D</span>
+
+  <section id="picker">
+    <p class="pick-title">Pilih ukuran pesanan</p>
+    <button type="button" class="pick" data-size="kecil" style="--c:#ea580c">
+      <span class="pk-name">KECIL</span>
+      <span class="pk-info">Panjang maks. 60 mm<br>Tinggi huruf 15 mm (maks. 17 mm)<br>Ketebalan 7 mm</span>
+      <span class="pk-price">Rp 7.000</span>
+    </button>
+    <button type="button" class="pick" data-size="besar" style="--c:#2563eb">
+      <span class="pk-name">BESAR</span>
+      <span class="pk-info">Panjang maks. 110 mm<br>Tinggi huruf 15 mm<br>Ketebalan 10 mm</span>
+      <span class="pk-price">Rp 12.000</span>
+    </button>
+  </section>
+
+  <div id="main" hidden>
+  <div class="sizebar"><span>Ukuran: <b id="sizelabel"></b> · <b id="sizeprice"></b></span><button type="button" class="mini" id="changesize">Ganti ukuran</button></div>
 
   <div class="tabs">
     <button class="tab on" data-tab="settings">Pengaturan</button>
@@ -96,9 +120,9 @@
   </div>
 
   <div class="card">
-    <label>Pembayaran: <span style="color:var(--accent)">Rp 12.000</span> via QRIS</label>
+    <label>Pembayaran: <span style="color:var(--accent)" class="price">Rp 12.000</span> via QRIS</label>
     <div class="qris"><img id="qris" src="qris.png" alt="QRIS pembayaran" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><div class="qris-ph" hidden>QRIS akan tampil di sini</div></div>
-    <p class="note" style="margin-top:6px">Scan QRIS, bayar <b>Rp 12.000</b>, lalu unggah bukti pembayaran di bawah.</p>
+    <p class="note" style="margin-top:6px">Scan QRIS, bayar <b class="price">Rp 12.000</b>, lalu unggah bukti pembayaran di bawah.</p>
     <label for="proof" style="margin-top:10px">Bukti pembayaran (gambar)</label>
     <input type="file" id="proof" accept="image/*" style="font-size:13px">
     <img id="proofprev" alt="Pratinjau bukti pembayaran" hidden style="max-width:100%;max-height:180px;margin-top:8px;border:1px solid var(--line);border-radius:6px">
@@ -109,6 +133,7 @@
   <p class="callout hint" id="fillhint" style="--c:#d97706">Isi semua terlebih dahulu</p>
   <button class="dl" id="order" disabled>PESAN SEKARANG</button>
   <p class="callout" id="status" aria-live="polite"></p>
+  </div>
 </div>
 <script type="module" src="app.js"></script>
 </body>

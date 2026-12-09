@@ -1,11 +1,13 @@
 // Menerima pesanan (nama lengkap, cohort, bukti pembayaran, file STL) lalu meneruskannya ke Telegram pemilik.
 // Rahasia di Environment Variables (BUKAN di kode): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
 const MAX_BYTES = 5 * 1024 * 1024;
-const CEK = {
-  ok: 'Cek otomatis: nominal Rp 12.000 terbaca ✓',
-  ok_success: 'Cek otomatis: nominal Rp 12.000 terbaca ✓ (kata "berhasil" terdeteksi)',
-  manual: '⚠ Cek otomatis: nominal TIDAK terbaca, periksa manual',
+const UKURAN = {
+  kecil: { label: 'Kecil (panjang maks. 60 mm)', harga: 'Rp 7.000' },
+  besar: { label: 'Besar (panjang maks. 110 mm)', harga: 'Rp 12.000' },
 };
+const cekText = (key, harga) => key === 'ok' ? `Cek otomatis: nominal ${harga} terbaca ✓`
+  : key === 'ok_success' ? `Cek otomatis: nominal ${harga} terbaca ✓ (kata "berhasil" terdeteksi)`
+  : '⚠ Cek otomatis: nominal TIDAK terbaca, periksa manual';   // nilai tak dikenal dianggap belum terverifikasi
 const WARNA = { bw: 'Hitam (bawah) + Putih (atas)', wb: 'Putih (bawah) + Hitam (atas)' };
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json' } });
 const clean = (s, n) => String(s || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -44,12 +46,14 @@ export async function onRequestPost({ request, env }) {
   if (!nama) return json({ error: 'Nama lengkap wajib diisi.' }, 400);
   if (!cohort) return json({ error: 'Cohort wajib diisi.' }, 400);
 
-  const warnaKey = form.get('warna');
-  if (!warnaKey) return json({ error: 'Halaman Anda versi lama. Muat ulang halaman (tekan Ctrl+Shift+R, atau tutup lalu buka lagi) dan coba lagi.' }, 400);
+  const warnaKey = form.get('warna'), ukuranKey = form.get('ukuran');
+  if (!warnaKey || !ukuranKey) return json({ error: 'Halaman Anda versi lama. Muat ulang halaman (tekan Ctrl+Shift+R, atau tutup lalu buka lagi) dan coba lagi.' }, 400);
   const warna = WARNA[String(warnaKey)];
   if (!warna) return json({ error: 'Warna tidak valid.' }, 400);
 
-  const cek = CEK[String(form.get('cek'))] || CEK.manual;   // nilai tak dikenal dianggap belum terverifikasi
+  const ukuran = UKURAN[String(ukuranKey)];
+  if (!ukuran) return json({ error: 'Ukuran tidak valid.' }, 400);
+  const cek = cekText(String(form.get('cek')), ukuran.harga);
 
   const stl = form.get('stl'), proof = form.get('proof');
   if (!stl || typeof stl === 'string' || stl.size === 0 || stl.size > MAX_BYTES) return json({ error: 'File STL tidak valid (maks. 5 MB).' }, 400);
@@ -60,13 +64,13 @@ export async function onRequestPost({ request, env }) {
   if (!kind) return json({ error: 'Bukti pembayaran harus berupa gambar JPG, PNG, atau WebP.' }, 415);
 
   const model = clean(form.get('name'), 40).replace(/[^\w-]+/g, '_') || 'keychain';
-  const head = `Nama Lengkap: ${nama}\nCohort: ${cohort}\nWarna: ${warna}`;
+  const head = `Nama Lengkap: ${nama}\nCohort: ${cohort}\nWarna: ${warna}\nUkuran: ${ukuran.label}`;
 
   // 1) bukti pembayaran (foto agar langsung terlihat), 2) file STL
   const proofFile = new File([proofBytes], `bukti-pembayaran.${kind.ext}`, { type: kind.ext === 'jpg' ? 'image/jpeg' : kind.ext === 'png' ? 'image/png' : 'image/webp' });
   const e1 = kind.photo
-    ? await tg(token, 'sendPhoto', { chat_id: chat, photo: proofFile, caption: `${head}\nBukti Pembayaran (Rp 12.000)\n${cek}` })
-    : await tg(token, 'sendDocument', { chat_id: chat, document: proofFile, caption: `${head}\nBukti Pembayaran (Rp 12.000)\n${cek}` });
+    ? await tg(token, 'sendPhoto', { chat_id: chat, photo: proofFile, caption: `${head}\nBukti Pembayaran (${ukuran.harga})\n${cek}` })
+    : await tg(token, 'sendDocument', { chat_id: chat, document: proofFile, caption: `${head}\nBukti Pembayaran (${ukuran.harga})\n${cek}` });
   if (e1) return e1;
   const e2 = await tg(token, 'sendDocument', { chat_id: chat, document: new File([await stl.arrayBuffer()], `${model}.stl`, { type: 'model/stl' }), caption: `${head}\nFile STL: ${model}` });
   if (e2) return e2;

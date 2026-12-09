@@ -1,4 +1,4 @@
-// Membaca bukti pembayaran (gambar) di browser dengan Tesseract OCR, lalu mencari nominal Rp 12.000.
+// Membaca bukti pembayaran (gambar) di browser dengan Tesseract OCR, lalu mencari nominal sesuai ukuran pesanan (Rp 7.000 / Rp 12.000).
 // CATATAN: ini hanya penyaring. Gambar editan bisa lolos; pemilik tetap memeriksa di Telegram.
 export const PRICE = 12000;
 
@@ -44,7 +44,7 @@ function prep(src, invert) {
 }
 
 /** @returns {{state:'ok'|'fail', success:boolean, reason?:string}} */
-export async function checkProof(file) {
+export async function checkProof(file, price = PRICE) {
   let found = false, success = false, all = '';
   try {
     const w = await getWorker();
@@ -56,7 +56,7 @@ export async function checkProof(file) {
       const { data } = await w.recognize(img);
       const text = data.text || ''; all += '\n' + text;
       if (hasSuccessWord(text)) success = true;
-      if (hasAmount(text)) { found = true; break; }
+      if (hasAmount(text, price)) { found = true; break; }
     }
   } catch (e) {
     workerP = null;
