@@ -164,8 +164,9 @@ async function rebuild(t, quick) {
     const g = new THREE.BoxGeometry(W, bh, bd); g.translate(W / 2, bh / 2, bd / 2); meshes.push(g); if (bd <= p.split + 1e-6) flat.add(g);
   }
   // penyambung tipis (setebal pelat) yang selalu turun ke pelat nama: vertikal di x=px, lalu mendatar ke pelat
-  const LT = 2, yb = bh / 2;
+  const LT = 5, yb = bh / 2;       // lebar penyambung pangkal/aksesori (mm)
   const slab = (x0, x1, y0, y1) => {
+    y0 = Math.max(0, y0);
     if (x1 - x0 < 0.05 || y1 - y0 < 0.05) return;
     const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, bd); g.translate((x0 + x1) / 2, (y0 + y1) / 2, bd / 2);
     meshes.push(g); if (bd <= p.split + 1e-6) flat.add(g);
@@ -204,7 +205,7 @@ async function rebuild(t, quick) {
   const accItems = accs.map(a => ({ g: buildAccessory(a.type, a.size, p.depth, a.rot), acc: a }));
   // bagian yang masih terpisah (huruf stensil seperti Z Black Ops, apostrof, pulau ornamen) diikat dengan jembatan tebal ke bagian terdekat
   if (!quick) {
-    const BW = 3;
+    const BW = 5;       // lebar jembatan huruf terpisah (mm)
     const dense = pts => { const o = []; for (let i = 0; i < pts.length; i++) { const A = pts[i], B = pts[(i + 1) % pts.length], n = Math.max(1, Math.ceil(Math.hypot(B.X - A.X, B.Y - A.Y) / 1500)); for (let k = 0; k < n; k++) o.push([(A.X + (B.X - A.X) * k / n) / 1000, (A.Y + (B.Y - A.Y) * k / n) / 1000]); } return o; };
     const over = (q, m, d) => {
       const L = d + BW, ang = Math.atan2(m[1] - q[1], m[0] - q[0]), cx = (q[0] + m[0]) / 2, cy = (q[1] + m[1]) / 2;
