@@ -211,6 +211,7 @@ async function rebuild(t, quick) {
   }
   const accItems = accs.map(a => ({ g: buildAccessory(a.type, a.size, p.depth, a.rot), acc: a }));
   // bagian yang masih terpisah (huruf stensil seperti Z Black Ops, apostrof, pulau ornamen) diikat dengan jembatan tebal ke bagian terdekat
+  window.__fills = [];
   if (!quick) {
     const BW = 5, NECK = 1.6;       // lebar jembatan huruf terpisah; sambungan lebih sempit dari 2xNECK mm diperkuat
     const dense = pts => { const o = []; for (let i = 0; i < pts.length; i++) { const A = pts[i], B = pts[(i + 1) % pts.length], n = Math.max(1, Math.ceil(Math.hypot(B.X - A.X, B.Y - A.Y) / 1500)); for (let k = 0; k < n; k++) o.push([(A.X + (B.X - A.X) * k / n) / 1000, (A.Y + (B.Y - A.Y) * k / n) / 1000]); } return o; };
@@ -246,7 +247,7 @@ async function rebuild(t, quick) {
         if (!clip) {
           const g = new THREE.BoxGeometry(best.d + bw, bw, bd);
           g.rotateZ(ang); g.translate(cx, cy, bd / 2);
-          bridges.push(rect); meshes.push(g); if (bd <= p.split + 1e-6) flat.add(g);
+          bridges.push(rect); (window.__fills = window.__fills || []).push({ kind: 'persegi', h: bd, pts: rect.map(q => [q.X / 1000, q.Y / 1000]) }); meshes.push(g); if (bd <= p.split + 1e-6) flat.add(g);
           return;
         }
         // jembatan penguat: hanya bagian yang dekat (<= clip mm) dengan bahan, jadi menempel pada leher sambungan dan tidak mengubah bentuk huruf
@@ -262,18 +263,49 @@ async function rebuild(t, quick) {
         }
       });
     };
-    // 1) bagian yang benar-benar terpisah: jembatan penuh
+    // Menutup SATU celah per pasangan bagian (mis. salah satu celah huruf D stensil): isi celah = penutupan morfologis (tutup celah < 2r) dikurangi bentuk asli,
+    // jadi lebarnya sama persis dengan goresan huruf dan tidak menonjol. Celah lain pada huruf yang sama dibiarkan terbuka (gaya stensil tetap).
+    const offs = (paths, d) => { const co = new ClipperLib.ClipperOffset(2, 250), o = []; co.AddPaths(paths, ClipperLib.JoinType.jtMiter, ClipperLib.EndType.etClosedPolygon); co.Execute(o, d * 1000); return o; };
+    const clipOp = (type, subj, clp) => { const c = new ClipperLib.Clipper(); c.AddPaths(subj, ClipperLib.PolyType.ptSubject, true); c.AddPaths(clp, ClipperLib.PolyType.ptClip, true); const o = []; c.Execute(type, o, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero); return o; };
+    const fillGaps = (shrink, minArea, r, ownerGrow, fh) => {
+      const comps = compsOf([...base, ...bridges], shrink, minArea);
+      if (comps.length < 2) return 0;
+      const F = unionPaths([...base, ...bridges]);
+      const fillers = clipOp(ClipperLib.ClipType.ctDifference, offs(offs(F, r), -r), F).filter(pa => ClipperLib.Clipper.Orientation(pa) && ClipperLib.Clipper.Area(pa) > 0.3e6);
+      const owners = comps.map(c => offs([c.pts], (shrink / 1000) + 0.25));
+      const root = comps.map((_, i) => i), find = i => root[i] === i ? i : (root[i] = find(root[i]));
+      const cand = fillers.map(f => { const g = offs([f], 0.2); const hit = []; owners.forEach((ow, i) => { if (clipOp(ClipperLib.ClipType.ctIntersection, g, ow).some(q => Math.abs(ClipperLib.Clipper.Area(q)) > 1e3)) hit.push(i); }); return { f, hit, area: ClipperLib.Clipper.Area(f) }; })
+        .filter(c => c.hit.length >= 2)
+        .map(c => {
+          let per = 0; for (let i = 0; i < c.f.length; i++) { const A = c.f[i], B = c.f[(i + 1) % c.f.length]; per += Math.hypot(A.X - B.X, A.Y - B.Y); }
+          return { ...c, q: Math.round((2 * c.area / per) / 0.25), cx: c.f.reduce((s, q) => s + q.X, 0) / c.f.length };   // q = tebal rata-rata celah (kelipatan 0,25 mm)
+        })
+        .sort((x, y) => (x.q - y.q) || (y.cx - x.cx));      // celah tersempit (celah stensil sungguhan, bukan relung lebar) dulu; bila setara pilih yang di kanan
+      let added = 0;
+      for (const c of cand) {
+        const rs = new Set(c.hit.map(find)); if (rs.size < 2) continue;
+        const [r0, ...rest] = [...rs]; rest.forEach(x => { root[x] = r0; });
+        // diperbesar 0,12 mm agar benar-benar bertumpang tindih dengan bagian huruf (tidak hanya bersinggungan di tepi)
+        for (const f of offs([c.f], 0.12).filter(pa => ClipperLib.Clipper.Orientation(pa))) {
+          const shape = new THREE.Shape(f.map(q => new THREE.Vector2(q.X / 1000, q.Y / 1000)));
+          const g = new THREE.ExtrudeGeometry(shape, { depth: fh, bevelEnabled: false });
+          bridges.push(f); meshes.push(g); if (fh <= p.split + 1e-6) flat.add(g);
+          (window.__fills = window.__fills || []).push({ kind: 'celah', h: fh, pts: f.map(q => [q.X / 1000, q.Y / 1000]) });
+        }
+        added++;
+      }
+      return added;
+    };
+    // 1) bagian yang benar-benar terpisah: tutup satu celah (r 1,5 lalu 2,5 mm), huruf penuh setebal model
+    for (const r of [1.5, 2.5]) for (let it = 0; it < 3; it++) if (!fillGaps(50, 0.5, r, 0, p.depth)) break;
+    // jika masih terpisah (celah lebar): jembatan persegi seperti sebelumnya
     for (let it = 0; it < 12; it++) {
       const comps = compsOf([...base, ...bridges]);
       if (comps.length < 2) break;
-      link(comps, BW, 0);
+      link(comps, 3.5, 0);
     }
-    // 2) sambungan yang terlalu tipis (< 3,2 mm, mis. huruf hanya bersentuhan di sudut): diperkuat tanpa mengubah bentuk huruf
-    for (let it = 0; it < 6; it++) {
-      const comps = compsOf([...base, ...bridges], NECK * 1000, 1.5);
-      if (comps.length < 2) break;
-      link(comps, 4, 1.2);
-    }
+    // 2) sambungan yang terlalu tipis (huruf hanya bersentuhan di sudut): isi relung kecil di sekitar sambungan, hanya di setengah bawah agar bentuk atas tidak berubah
+    for (let it = 0; it < 3; it++) if (!fillGaps(NECK * 1000, 1.5, 1.0, NECK, bd)) break;
   }
   const addPair = (g, flatPart, acc) => {
     const lo = new THREE.Mesh(g, flatPart ? matAll : matLow), hi = new THREE.Mesh(g, matHigh);
@@ -524,5 +556,6 @@ window.__components = () => {
 window.__ecomps = mm => { const c = compsOf(footprintPolys(model.children.filter(m => !m.userData.dup).map(m => ({ geo: m.geometry, x: m.position.x, y: m.position.y }))), mm * 1000, 1.5); window.__ecBoxes = c.map(k => { const xs = k.pts.map(v => v.X / 1000), ys = k.pts.map(v => v.Y / 1000); return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map(v => +v.toFixed(1)); }); return c.length; };
 window.__lowOnly = () => model.children.forEach(m => { if (m.userData.dup) m.visible = false; });
 window.__fp = (mm) => { const polys = footprintPolys(model.children.filter(m => !m.userData.dup).map(m => ({ geo: m.geometry, x: m.position.x, y: m.position.y }))); const u = unionPaths(polys); let e = u; if (mm > 0) { const co = new ClipperLib.ClipperOffset(2, 250); e = []; co.AddPaths(u, ClipperLib.JoinType.jtMiter, ClipperLib.EndType.etClosedPolygon); co.Execute(e, -mm * 1000); } return e.map(pa => pa.map(q => [q.X / 1000, q.Y / 1000])); };
+window.__triArea = () => model.children.filter(m => !m.userData.dup).map(m => { const geo = m.geometry, pos = geo.attributes.position, idx = geo.index, n = idx ? idx.count : pos.count; let A = 0; for (let i = 0; i < n; i += 3) { const k = j => idx ? idx.getX(i + j) : i + j; const P = j => [pos.getX(k(j)), pos.getY(k(j)), pos.getZ(k(j))]; const a = P(0), b = P(1), c = P(2); if ([a, b, c].every(q => Math.abs(q[2]) < 1e-4)) A += Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2; } return +A.toFixed(1); });
 window.__ready = () => seq > 0 && model.children.length > 0;
 window.__stl = () => { const s = makeStl(); return s.blob.size; };
