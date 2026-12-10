@@ -149,6 +149,7 @@ async function rebuild(t, quick) {
   if (!tg) { $('dims').textContent = ''; return; }
   tg.computeBoundingBox();
   let bb = tg.boundingBox;
+  const glyphs = tg.userData.glyphs ? tg.userData.glyphs.map(g => ({ pieces: g.pieces.map(pc => pc.map(poly => poly.map(q => [q[0] - bb.min.x, q[1] - bb.min.y]))) })) : null;
   const cells = tg.userData.cells ? tg.userData.cells.map(c => [c[0] - bb.min.x, c[1] - bb.min.x]) : null;   // rentang x tiap huruf
   tg.translate(-bb.min.x, -bb.min.y, bevOn ? 0 : 0);
   // bevel membuat z mulai dari -bevelThickness; geser agar dasar di Z=0
@@ -319,9 +320,43 @@ async function rebuild(t, quick) {
       }
       return added;
     };
-    // 1) bagian yang benar-benar terpisah: tutup satu celah (r 1,5 lalu 2,5 mm), huruf penuh setebal model
-    for (const r of [1.5, 2.5]) for (let it = 0; it < 3; it++) if (!fillGaps(50, 0.5, r, 0, p.depth, 1.8)) break;
-    // jika masih terpisah (celah lebar): jembatan persegi seperti sebelumnya
+    // 1) 5 mm bagian bawah: tiap huruf menyatu seperti huruf biasa. Celah stensil di antara potongan huruf yang sama diisi penuh (hanya setinggi bd);
+    //    desain terpisah dari font hanya terlihat di bagian atas. Lubang di dalam huruf (mis. O, A, R) dan celah antar huruf tidak disentuh.
+    if (glyphs) for (const g of glyphs) {
+      if (g.pieces.length < 2) continue;
+      const toI = poly => { let pts = poly.map(q => ({ X: Math.round(q[0] * 1000), Y: Math.round(q[1] * 1000) })); if (ClipperLib.Clipper.Area(pts) < 0) pts = pts.reverse(); return pts; };
+      const pcs = g.pieces.map(pc => unionPaths(pc.map(toI)));
+      const U = unionPaths(pcs.flat());
+      const fillers = clipOp(ClipperLib.ClipType.ctDifference, offs(offs(U, 2.5), -2.5), U).filter(pa => ClipperLib.Clipper.Orientation(pa) && ClipperLib.Clipper.Area(pa) > 0.3e6);
+      for (const f of fillers) {
+        const grown = offs([f], 0.2);
+        const touch = pcs.filter(pp => clipOp(ClipperLib.ClipType.ctIntersection, grown, pp).some(q => Math.abs(ClipperLib.Clipper.Area(q)) > 1e3)).length;
+        if (touch < 2) continue;                 // bukan celah di antara dua potongan (mis. hanya relung satu potongan)
+        for (const ff of offs([f], 0.12).filter(pa => ClipperLib.Clipper.Orientation(pa))) {
+          const g3 = new THREE.ExtrudeGeometry(new THREE.Shape(ff.map(q => new THREE.Vector2(q.X / 1000, q.Y / 1000))), { depth: bd, bevelEnabled: false });
+          bridges.push(ff); meshes.push(g3); if (bd <= p.split + 1e-6) flat.add(g3);
+          (window.__fills = window.__fills || []).push({ kind: 'celah', h: bd, pts: ff.map(q => [q.X / 1000, q.Y / 1000]) });
+        }
+      }
+    }
+    // bagian yang masih berdiri sendiri (titik huruf i, tanda ', ornamen terpisah): kaki tipis lurus ke pelat, hanya setinggi bd
+    for (let it = 0; it < 3; it++) {
+      const comps = compsOf([...base, ...bridges]);
+      if (comps.length < 2) break;
+      const main = comps.reduce((m, c) => c.area > m.area ? c : m);
+      for (const c of comps) {
+        if (c === main) continue;
+        const low = c.pts.reduce((m, q) => q.Y < m.Y ? q : m);
+        const near = c.pts.filter(q => q.Y < low.Y + 1000);
+        const lx = near.reduce((s, q) => s + q.X, 0) / near.length / 1000, ly = low.Y / 1000;
+        const x0 = lx - 1, x1 = lx + 1, y1 = ly + 1.5;
+        const g4 = new THREE.BoxGeometry(x1 - x0, y1, bd); g4.translate((x0 + x1) / 2, y1 / 2, bd / 2);
+        bridges.push([[x0, 0], [x1, 0], [x1, y1], [x0, y1]].map(([X, Y]) => ({ X: Math.round(X * 1000), Y: Math.round(Y * 1000) })));
+        meshes.push(g4); if (bd <= p.split + 1e-6) flat.add(g4);
+        (window.__fills = window.__fills || []).push({ kind: 'kaki', h: bd, pts: [[x0, 0], [x1, 0], [x1, y1], [x0, y1]] });
+      }
+    }
+    // cadangan: bila masih terpisah, jembatan persegi seperti sebelumnya
     for (let it = 0; it < 12; it++) {
       const comps = compsOf([...base, ...bridges]);
       if (comps.length < 2) break;

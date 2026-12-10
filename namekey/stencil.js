@@ -47,14 +47,16 @@ const G = {
 export function buildStencil(text, size, depth, spacing = -0.1, stroke = 1.1) {
   const u = size / (5 + stroke);          // 1 unit grid = u mm → tinggi total = size
   const t = stroke * u;
-  const parts = [], cells = [];
+  const parts = [], cells = [], glyphs = [];
   let pen = 0;
   for (const ch of text) {
     if (ch === ' ') { pen += 2.5 * u; continue; }
     const strokes = G[ch];
     if (!strokes) continue;
     cells.push([pen, pen + (3 + stroke) * u]);
+    const gl = { pieces: [] }; glyphs.push(gl);
     for (const pl of strokes) {
+      const piece = []; gl.pieces.push(piece);
       for (let i = 0; i < pl.length - 1; i++) {
         const [x1, y1] = pl[i], [x2, y2] = pl[i + 1];
         const dx = (x2 - x1) * u, dy = (y2 - y1) * u;
@@ -70,6 +72,8 @@ export function buildStencil(text, size, depth, spacing = -0.1, stroke = 1.1) {
         g.rotateZ(ang);
         g.translate(pen + (x1 + x2) * u / 2 + t / 2, (y1 + y2) * u / 2 + t / 2, depth / 2);
         g.deleteAttribute('uv');
+        { const ca = Math.cos(ang), sa = Math.sin(ang), ox = pen + (x1 + x2) * u / 2 + t / 2, oy = (y1 + y2) * u / 2 + t / 2;
+          piece.push([[mid - L / 2, -t / 2], [mid + L / 2, -t / 2], [mid + L / 2, t / 2], [mid - L / 2, t / 2]].map(([px, py]) => [ox + px * ca - py * sa, oy + px * sa + py * ca])); }
         parts.push(g.index ? g.toNonIndexed() : g);
       }
     }
@@ -80,6 +84,7 @@ export function buildStencil(text, size, depth, spacing = -0.1, stroke = 1.1) {
   parts.forEach(p => p.dispose());
   merged.computeBoundingBox();
   merged.userData.cells = cells.map(c => [c[0] - merged.boundingBox.min.x, c[1] - merged.boundingBox.min.x]);
+  { const bx = merged.boundingBox.min.x, by = merged.boundingBox.min.y; merged.userData.glyphs = glyphs.map(gl => ({ pieces: gl.pieces.map(pc => pc.map(poly => poly.map(q => [q[0] - bx, q[1] - by]))) })); }
   merged.translate(-merged.boundingBox.min.x, -merged.boundingBox.min.y, 0);
   return merged;
 }
