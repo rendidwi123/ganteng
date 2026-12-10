@@ -280,7 +280,7 @@ async function rebuild(t, quick) {
       let best = null; for (const c of cells) { const d = cx < c[0] ? c[0] - cx : cx > c[1] ? cx - c[1] : 0; if (!best || d < best.d) best = { d, c }; }
       return best && (x1 - x0) <= (best.c[1] - best.c[0]) + 1.5 ? best.c : null;      // hanya untuk bagian kecil (bukan gabungan banyak huruf)
     };
-    const fillGaps = (shrink, minArea, r, ownerGrow, fh) => {
+    const fillGaps = (shrink, minArea, r, ownerGrow, fh, win) => {
       const comps = compsOf([...base, ...bridges], shrink, minArea);
       if (comps.length < 2) return 0;
       const F = unionPaths([...base, ...bridges]);
@@ -301,7 +301,15 @@ async function rebuild(t, quick) {
         const rs = new Set(c.hit.map(find)); if (rs.size < 2) continue;
         const [r0, ...rest] = [...rs]; rest.forEach(x => { root[x] = r0; });
         // diperbesar 0,12 mm agar benar-benar bertumpang tindih dengan bagian huruf (tidak hanya bersinggungan di tepi)
-        for (const f of offs([c.f], 0.12).filter(pa => ClipperLib.Clipper.Orientation(pa))) {
+        // jembatan pendek: hanya sepanjang ~2*win mm di tengah celah, supaya garis celah stensil tetap terlihat dan huruf (mis. diagonal Z) tetap terbaca
+        let fp = [c.f];
+        if (win) {
+          const cx = c.f.reduce((s, q) => s + q.X, 0) / c.f.length, cy = c.f.reduce((s, q) => s + q.Y, 0) / c.f.length;
+          const circle = Array.from({ length: 24 }, (_, k) => ({ X: Math.round(cx + Math.cos(k / 24 * Math.PI * 2) * win * 1000), Y: Math.round(cy + Math.sin(k / 24 * Math.PI * 2) * win * 1000) }));
+          const cut = clipOp(ClipperLib.ClipType.ctIntersection, [c.f], [circle]).filter(pa => ClipperLib.Clipper.Orientation(pa) && ClipperLib.Clipper.Area(pa) > 0.3e6);
+          if (cut.length) fp = cut;
+        }
+        for (const f of offs(fp, 0.12).filter(pa => ClipperLib.Clipper.Orientation(pa))) {
           const shape = new THREE.Shape(f.map(q => new THREE.Vector2(q.X / 1000, q.Y / 1000)));
           const g = new THREE.ExtrudeGeometry(shape, { depth: fh, bevelEnabled: false });
           bridges.push(f); meshes.push(g); if (fh <= p.split + 1e-6) flat.add(g);
@@ -312,7 +320,7 @@ async function rebuild(t, quick) {
       return added;
     };
     // 1) bagian yang benar-benar terpisah: tutup satu celah (r 1,5 lalu 2,5 mm), huruf penuh setebal model
-    for (const r of [1.5, 2.5]) for (let it = 0; it < 3; it++) if (!fillGaps(50, 0.5, r, 0, p.depth)) break;
+    for (const r of [1.5, 2.5]) for (let it = 0; it < 3; it++) if (!fillGaps(50, 0.5, r, 0, p.depth, 1.8)) break;
     // jika masih terpisah (celah lebar): jembatan persegi seperti sebelumnya
     for (let it = 0; it < 12; it++) {
       const comps = compsOf([...base, ...bridges]);
