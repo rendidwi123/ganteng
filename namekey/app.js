@@ -94,18 +94,18 @@ function unionPaths(polys) {
   const out = []; c.Execute(ClipperLib.ClipType.ctUnion, out, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
   return out;
 }
-function compsOf(polys0) {
+function compsOf(polys0, shrink = 50, minArea = 0.5) {
   // pertama gabungkan, lalu susutkan 0,05 mm: bagian yang hanya bersentuhan di garis/titik dihitung terpisah (slicer juga memperlakukannya terpisah)
   const polys = (() => {
     const u = unionPaths(polys0), co = new ClipperLib.ClipperOffset(2, 0.25 * 1000), out = [];
-    co.AddPaths(u, ClipperLib.JoinType.jtMiter, ClipperLib.EndType.etClosedPolygon); co.Execute(out, -50);
+    co.AddPaths(u, ClipperLib.JoinType.jtMiter, ClipperLib.EndType.etClosedPolygon); co.Execute(out, -shrink);
     return out;
   })();
   const c = new ClipperLib.Clipper(); c.AddPaths(polys, ClipperLib.PolyType.ptSubject, true);
   const tree = new ClipperLib.PolyTree();
   c.Execute(ClipperLib.ClipType.ctUnion, tree, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
   const out = [];
-  const walk = node => { for (const n of node.Childs()) { if (!n.IsHole()) { const pts = n.Contour(); const area = Math.abs(ClipperLib.Clipper.Area(pts)) / 1e6; if (area >= 0.5) out.push({ pts, area }); } walk(n); } };
+  const walk = node => { for (const n of node.Childs()) { if (!n.IsHole()) { const pts = n.Contour(); const area = Math.abs(ClipperLib.Clipper.Area(pts)) / 1e6; if (area >= minArea) out.push({ pts, area }); } walk(n); } };
   walk(tree);
   return out;
 }
@@ -212,7 +212,7 @@ async function rebuild(t, quick) {
   const accItems = accs.map(a => ({ g: buildAccessory(a.type, a.size, p.depth, a.rot), acc: a }));
   // bagian yang masih terpisah (huruf stensil seperti Z Black Ops, apostrof, pulau ornamen) diikat dengan jembatan tebal ke bagian terdekat
   if (!quick) {
-    const BW = 5;       // lebar jembatan huruf terpisah (mm)
+    const BW = 5, NECK = 1.6;       // lebar jembatan huruf terpisah; sambungan lebih sempit dari 2xNECK mm diperkuat
     const dense = pts => { const o = []; for (let i = 0; i < pts.length; i++) { const A = pts[i], B = pts[(i + 1) % pts.length], n = Math.max(1, Math.ceil(Math.hypot(B.X - A.X, B.Y - A.Y) / 1500)); for (let k = 0; k < n; k++) o.push([(A.X + (B.X - A.X) * k / n) / 1000, (A.Y + (B.Y - A.Y) * k / n) / 1000]); } return o; };
     const over = (q, m, d) => {
       const L = d + BW, ang = Math.atan2(m[1] - q[1], m[0] - q[0]), cx = (q[0] + m[0]) / 2, cy = (q[1] + m[1]) / 2;
@@ -221,12 +221,12 @@ async function rebuild(t, quick) {
     };
     const base = unionPaths(footprintPolys([...meshes.map(g => ({ geo: g, x: 0, y: 0 })), ...accItems.map(i2 => ({ geo: i2.g, x: i2.acc.x, y: i2.acc.y }))]));
     const bridges = [];
-    for (let it = 0; it < 12; it++) {
-      const comps = compsOf([...base, ...bridges]);
-      if (comps.length < 2) break;
+    // satu putaran: tiap bagian dihubungkan ke bagian lain yang terdekat. clip: batasi jembatan hanya di sekitar bahan (menjaga bentuk asli)
+    const link = (comps, bw, clip) => {
       const D = comps.map(c => dense(c.pts));
       const done = new Set();
-      comps.forEach((c, ci) => {            // tiap bagian dihubungkan ke bagian lain yang terdekat
+      let region = null;
+      comps.forEach((c, ci) => {
         let best = null;
         comps.forEach((o, oi) => {
           if (oi === ci) return;
@@ -241,12 +241,38 @@ async function rebuild(t, quick) {
         const key = Math.min(ci, best.oi) + '-' + Math.max(ci, best.oi);
         if (done.has(key)) return; done.add(key);
         const [qx, qy] = best.q, [mx, my2] = best.m;
-        const g = new THREE.BoxGeometry(best.d + BW, BW, bd);
-        const ang = Math.atan2(my2 - qy, mx - qx), cx = (qx + mx) / 2, cy = (qy + my2) / 2, hl = (best.d + BW) / 2, hw = BW / 2, ca = Math.cos(ang), sa = Math.sin(ang);
-        g.rotateZ(ang); g.translate(cx, cy, bd / 2);
-        bridges.push([[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]].map(([u, v]) => ({ X: Math.round((cx + u * ca - v * sa) * 1000), Y: Math.round((cy + u * sa + v * ca) * 1000) })));
-        meshes.push(g); if (bd <= p.split + 1e-6) flat.add(g);
+        const ang = Math.atan2(my2 - qy, mx - qx), cx = (qx + mx) / 2, cy = (qy + my2) / 2, hl = (best.d + bw) / 2, hw = bw / 2, ca = Math.cos(ang), sa = Math.sin(ang);
+        const rect = [[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]].map(([u, v]) => ({ X: Math.round((cx + u * ca - v * sa) * 1000), Y: Math.round((cy + u * sa + v * ca) * 1000) }));
+        if (!clip) {
+          const g = new THREE.BoxGeometry(best.d + bw, bw, bd);
+          g.rotateZ(ang); g.translate(cx, cy, bd / 2);
+          bridges.push(rect); meshes.push(g); if (bd <= p.split + 1e-6) flat.add(g);
+          return;
+        }
+        // jembatan penguat: hanya bagian yang dekat (<= clip mm) dengan bahan, jadi menempel pada leher sambungan dan tidak mengubah bentuk huruf
+        if (!region) { const co = new ClipperLib.ClipperOffset(2, 250), u = unionPaths([...base, ...bridges]); region = []; co.AddPaths(u, ClipperLib.JoinType.jtMiter, ClipperLib.EndType.etClosedPolygon); co.Execute(region, clip * 1000); }
+        const cl = new ClipperLib.Clipper(); cl.AddPath(rect, ClipperLib.PolyType.ptSubject, true); cl.AddPaths(region, ClipperLib.PolyType.ptClip, true);
+        const inter = []; cl.Execute(ClipperLib.ClipType.ctIntersection, inter, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+        for (const path of inter) {
+          if (ClipperLib.Clipper.Area(path) < 2e6) continue;         // abaikan serpihan < 2 mm²
+          const pts = ClipperLib.Clipper.Orientation(path) ? path : path.slice().reverse();
+          const shape = new THREE.Shape(pts.map(q => new THREE.Vector2(q.X / 1000, q.Y / 1000)));
+          const g = new THREE.ExtrudeGeometry(shape, { depth: bd, bevelEnabled: false });
+          bridges.push(pts); meshes.push(g); if (bd <= p.split + 1e-6) flat.add(g);
+        }
       });
+    };
+    // 1) bagian yang benar-benar terpisah: jembatan penuh
+    for (let it = 0; it < 12; it++) {
+      const comps = compsOf([...base, ...bridges]);
+      if (comps.length < 2) break;
+      link(comps, BW, 0);
+    }
+    // 2) sambungan yang terlalu tipis (< 3,2 mm, mis. huruf hanya bersentuhan di sudut): diperkuat tanpa mengubah bentuk huruf
+    for (let it = 0; it < 6; it++) {
+      const comps = compsOf([...base, ...bridges], NECK * 1000, 1.5);
+      if (comps.length < 2) break;
+      link(comps, 4, 1.2);
     }
   }
   const addPair = (g, flatPart, acc) => {
@@ -495,5 +521,8 @@ window.__components = () => {
   window.__compBoxes = comps.map(c => { const xs = c.pts.map(v => v.X / 1000), ys = c.pts.map(v => v.Y / 1000); return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map(v => +v.toFixed(1)); });
   return comps.length;
 };
+window.__ecomps = mm => { const c = compsOf(footprintPolys(model.children.filter(m => !m.userData.dup).map(m => ({ geo: m.geometry, x: m.position.x, y: m.position.y }))), mm * 1000, 1.5); window.__ecBoxes = c.map(k => { const xs = k.pts.map(v => v.X / 1000), ys = k.pts.map(v => v.Y / 1000); return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map(v => +v.toFixed(1)); }); return c.length; };
+window.__lowOnly = () => model.children.forEach(m => { if (m.userData.dup) m.visible = false; });
+window.__fp = (mm) => { const polys = footprintPolys(model.children.filter(m => !m.userData.dup).map(m => ({ geo: m.geometry, x: m.position.x, y: m.position.y }))); const u = unionPaths(polys); let e = u; if (mm > 0) { const co = new ClipperLib.ClipperOffset(2, 250); e = []; co.AddPaths(u, ClipperLib.JoinType.jtMiter, ClipperLib.EndType.etClosedPolygon); co.Execute(e, -mm * 1000); } return e.map(pa => pa.map(q => [q.X / 1000, q.Y / 1000])); };
 window.__ready = () => seq > 0 && model.children.length > 0;
 window.__stl = () => { const s = makeStl(); return s.blob.size; };
