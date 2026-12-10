@@ -74,7 +74,7 @@ export function buildOT(font, text, size, depth, spacing, bev, solid = 0) {
   const fs = size / (cap / font.unitsPerEm);
   const gap = spacing * size / 6;
   const bevOn = bev > 0;
-  const parts = [];
+  const parts = [], cells = [];
   let x = 0;
   for (const ch of text) {
     const gl = font.charToGlyph(ch);
@@ -86,7 +86,7 @@ export function buildOT(font, text, size, depth, spacing, bev, solid = 0) {
         depth: Math.max(0.2, depth - 2 * bev), curveSegments: 10,
         bevelEnabled: bevOn, bevelThickness: bev, bevelSize: bev * 0.8, bevelSegments: 2,
       });
-      g.deleteAttribute('uv'); parts.push(g);
+      g.deleteAttribute('uv'); g.computeBoundingBox(); cells.push([g.boundingBox.min.x, g.boundingBox.max.x]); parts.push(g);
     }
     x += adv + gap;
   }
@@ -95,5 +95,6 @@ export function buildOT(font, text, size, depth, spacing, bev, solid = 0) {
   parts.forEach(p => p.dispose());
   m.computeBoundingBox(); const b = m.boundingBox;
   m.translate(-b.min.x, -b.min.y, -b.min.z);
+  m.userData.cells = cells.map(c => [c[0] - b.min.x, c[1] - b.min.x]);   // rentang x tiap huruf (untuk menjaga celah hanya ditutup di dalam huruf yang sama)
   return m;
 }

@@ -149,6 +149,7 @@ async function rebuild(t, quick) {
   if (!tg) { $('dims').textContent = ''; return; }
   tg.computeBoundingBox();
   let bb = tg.boundingBox;
+  const cells = tg.userData.cells ? tg.userData.cells.map(c => [c[0] - bb.min.x, c[1] - bb.min.x]) : null;   // rentang x tiap huruf
   tg.translate(-bb.min.x, -bb.min.y, bevOn ? 0 : 0);
   // bevel membuat z mulai dari -bevelThickness; geser agar dasar di Z=0
   tg.computeBoundingBox();
@@ -227,18 +228,23 @@ async function rebuild(t, quick) {
       const D = comps.map(c => dense(c.pts));
       const done = new Set();
       let region = null;
+      const cc = comps.map(c => cellOf(c.pts));
       comps.forEach((c, ci) => {
         let best = null;
-        comps.forEach((o, oi) => {
-          if (oi === ci) return;
-          for (const q of D[ci]) for (const m of D[oi]) {
-            const dx = q[0] - m[0], dy = q[1] - m[1], d2 = dx * dx + dy * dy;
-            if (best && d2 > best.s2) continue;
-            const d = Math.sqrt(d2);
-            const s = d + 4 * over(q, m, d);
-            if (!best || s < best.s) best = { s, s2: s * s, d, q, m, oi };
-          }
-        });
+        for (const strict of [true, false]) {          // dahulukan jembatan di dalam huruf yang sama, baru ke mana saja
+          comps.forEach((o, oi) => {
+            if (oi === ci) return;
+            for (const q of D[ci]) for (const m of D[oi]) {
+              const dx = q[0] - m[0], dy = q[1] - m[1], d2 = dx * dx + dy * dy;
+              if (best && d2 > best.s2) continue;
+              if (strict) { const mx = (q[0] + m[0]) / 2; if ((cc[ci] && (mx < cc[ci][0] - 0.6 || mx > cc[ci][1] + 0.6)) || (cc[oi] && (mx < cc[oi][0] - 0.6 || mx > cc[oi][1] + 0.6))) continue; }
+              const d = Math.sqrt(d2);
+              const s = d + 4 * over(q, m, d);
+              if (!best || s < best.s) best = { s, s2: s * s, d, q, m, oi };
+            }
+          });
+          if (best) break;
+        }
         const key = Math.min(ci, best.oi) + '-' + Math.max(ci, best.oi);
         if (done.has(key)) return; done.add(key);
         const [qx, qy] = best.q, [mx, my2] = best.m;
@@ -267,15 +273,24 @@ async function rebuild(t, quick) {
     // jadi lebarnya sama persis dengan goresan huruf dan tidak menonjol. Celah lain pada huruf yang sama dibiarkan terbuka (gaya stensil tetap).
     const offs = (paths, d) => { const co = new ClipperLib.ClipperOffset(2, 250), o = []; co.AddPaths(paths, ClipperLib.JoinType.jtMiter, ClipperLib.EndType.etClosedPolygon); co.Execute(o, d * 1000); return o; };
     const clipOp = (type, subj, clp) => { const c = new ClipperLib.Clipper(); c.AddPaths(subj, ClipperLib.PolyType.ptSubject, true); c.AddPaths(clp, ClipperLib.PolyType.ptClip, true); const o = []; c.Execute(type, o, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero); return o; };
+    // huruf pemilik sebuah bagian kecil (pulau): rentang x huruf tempat titik tengahnya berada; celah hanya boleh ditutup di dalam huruf itu
+    const cellOf = pts => {
+      if (!cells) return null;
+      const xs = pts.map(q => q.X / 1000), x0 = Math.min(...xs), x1 = Math.max(...xs), cx = (x0 + x1) / 2;
+      let best = null; for (const c of cells) { const d = cx < c[0] ? c[0] - cx : cx > c[1] ? cx - c[1] : 0; if (!best || d < best.d) best = { d, c }; }
+      return best && (x1 - x0) <= (best.c[1] - best.c[0]) + 1.5 ? best.c : null;      // hanya untuk bagian kecil (bukan gabungan banyak huruf)
+    };
     const fillGaps = (shrink, minArea, r, ownerGrow, fh) => {
       const comps = compsOf([...base, ...bridges], shrink, minArea);
       if (comps.length < 2) return 0;
       const F = unionPaths([...base, ...bridges]);
       const fillers = clipOp(ClipperLib.ClipType.ctDifference, offs(offs(F, r), -r), F).filter(pa => ClipperLib.Clipper.Orientation(pa) && ClipperLib.Clipper.Area(pa) > 0.3e6);
       const owners = comps.map(c => offs([c.pts], (shrink / 1000) + 0.25));
+      const ccell = comps.map(c => cellOf(c.pts));
       const root = comps.map((_, i) => i), find = i => root[i] === i ? i : (root[i] = find(root[i]));
       const cand = fillers.map(f => { const g = offs([f], 0.2); const hit = []; owners.forEach((ow, i) => { if (clipOp(ClipperLib.ClipType.ctIntersection, g, ow).some(q => Math.abs(ClipperLib.Clipper.Area(q)) > 1e3)) hit.push(i); }); return { f, hit, area: ClipperLib.Clipper.Area(f) }; })
         .filter(c => c.hit.length >= 2)
+        .filter(c => { const fx = c.f.reduce((s, q) => s + q.X, 0) / c.f.length / 1000; return c.hit.every(i => !ccell[i] || (fx >= ccell[i][0] - 0.6 && fx <= ccell[i][1] + 0.6)); })
         .map(c => {
           let per = 0; for (let i = 0; i < c.f.length; i++) { const A = c.f[i], B = c.f[(i + 1) % c.f.length]; per += Math.hypot(A.X - B.X, A.Y - B.Y); }
           return { ...c, q: Math.round((2 * c.area / per) / 0.25), cx: c.f.reduce((s, q) => s + q.X, 0) / c.f.length };   // q = tebal rata-rata celah (kelipatan 0,25 mm)

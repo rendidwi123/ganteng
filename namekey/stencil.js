@@ -47,12 +47,13 @@ const G = {
 export function buildStencil(text, size, depth, spacing = -0.1, stroke = 1.1) {
   const u = size / (5 + stroke);          // 1 unit grid = u mm → tinggi total = size
   const t = stroke * u;
-  const parts = [];
+  const parts = [], cells = [];
   let pen = 0;
   for (const ch of text) {
     if (ch === ' ') { pen += 2.5 * u; continue; }
     const strokes = G[ch];
     if (!strokes) continue;
+    cells.push([pen, pen + (3 + stroke) * u]);
     for (const pl of strokes) {
       for (let i = 0; i < pl.length - 1; i++) {
         const [x1, y1] = pl[i], [x2, y2] = pl[i + 1];
@@ -78,6 +79,7 @@ export function buildStencil(text, size, depth, spacing = -0.1, stroke = 1.1) {
   const merged = mergeGeometries(parts, false);
   parts.forEach(p => p.dispose());
   merged.computeBoundingBox();
+  merged.userData.cells = cells.map(c => [c[0] - merged.boundingBox.min.x, c[1] - merged.boundingBox.min.x]);
   merged.translate(-merged.boundingBox.min.x, -merged.boundingBox.min.y, 0);
   return merged;
 }
