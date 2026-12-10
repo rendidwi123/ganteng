@@ -1,0 +1,28 @@
+[
+  {
+    "name": "Black Ops One",
+    "file": "BlackOpsOne.ttf"
+  },
+  {
+    "name": "Castle Chunk",
+    "file": "CastleChunk.ttf"
+  },
+  {
+    "name": "Gamau Tidur",
+    "file": "GamauTidur.otf",
+    "solid": 0.3
+  },
+  {
+    "name": "Grinched",
+    "file": "Grinched.otf"
+  },
+  {
+    "name": "Holly Candy",
+    "file": "HollyCandy.otf",
+    "solid": 0.4
+  },
+  {
+    "name": "Love Letters",
+    "file": "LoveLetters.ttf"
+  }
+]

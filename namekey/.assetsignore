@@ -1,0 +1,12 @@
+# Tidak ikut dipublikasikan sebagai file statis
+functions
+dist
+fonts
+worker.js
+wrangler.jsonc
+build.sh
+tools-gen-fontdata.py
+DEPLOY.md
+README.md
+.assetsignore
+node_modules

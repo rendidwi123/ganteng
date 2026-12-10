@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keychain Name Tag 3D</title>
+<style>
+  :root { --ink:#1d2530; --mute:#6b7685; --line:#dfe4ea; --accent:#12a58a; --bg:#f4f6f8; }
+  * { box-sizing: border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 24px 16px 40px; }
+  h1 { font-size: 13px; letter-spacing: .25em; font-weight: 400; text-align:center; margin:0 0 10px; color:var(--mute); }
+  .brand { display:block; margin:0 auto 20px; padding:6px 22px; border:3px double #b9c0c9; background:#fff; font-size:26px; font-weight:800; letter-spacing:-.5px; text-align:center; width:max-content; }
+  .tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+  .tab { --c:#2563eb; background:color-mix(in srgb, var(--c) 12%, #fff); color:var(--c); border:1px solid color-mix(in srgb, var(--c) 35%, #fff); border-radius:8px; padding:9px 16px; font:inherit; font-size:14px; font-weight:600; cursor:pointer; }
+  .tab[data-tab=acc] { --c:#ea580c; } .tab[data-tab=advanced] { --c:#7c3aed; }
+  .tab:hover { background:color-mix(in srgb, var(--c) 22%, #fff); }
+  .tab.on { background:var(--c); color:#fff; border-color:var(--c); box-shadow:0 2px 6px color-mix(in srgb, var(--c) 40%, transparent); }
+  .panel { display:none; } .panel.on { display:block; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:12px; }
+  label { display:block; font-size:13px; font-weight:600; margin-bottom:6px; }
+  input[type=text], select { width:100%; padding:9px 10px; font:inherit; font-size:14px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  input[type=text]:focus, select:focus { outline:2px solid var(--accent); outline-offset:-1px; }
+  .row { display:flex; align-items:center; gap:10px; }
+  .row input[type=range] { flex:1; accent-color: var(--accent); }
+  .row output { width:56px; text-align:right; font-size:13px; color:var(--mute); font-variant-numeric: tabular-nums; }
+  .row input[type=color] { width:44px; height:32px; border:1px solid var(--line); border-radius:6px; padding:2px; background:#fff; }
+  .check { display:flex; align-items:center; gap:8px; font-size:14px; font-weight:500; margin:0; }
+  #view { width:100%; height:320px; background:linear-gradient(#fff,#eef1f4); border:1px solid var(--line); border-radius:8px; position:relative; overflow:hidden; touch-action:none; }
+  #view canvas { display:block; width:100%; height:100%; }
+  #dims { position:absolute; left:10px; bottom:8px; font-size:12px; color:var(--mute); }
+  #hint { position:absolute; right:10px; bottom:8px; font-size:11px; color:var(--mute); }
+  .mini { border:1px solid var(--line); background:#fff; border-radius:6px; padding:5px 9px; font:inherit; font-size:12px; cursor:pointer; }
+  .mini:hover { border-color:var(--accent); } .mini.add { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:600; padding:8px 12px; }
+  .acc .row { margin-top:8px; } .acc .lbl { width:52px; font-size:12px; color:var(--mute); }
+  .acc input[type=number] { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; font-size:13px; }
+  .presets { flex-wrap:wrap; }
+  .dl { width:100%; margin-top:12px; padding:12px; border:0; border-radius:6px; background:var(--accent); color:#fff; font:inherit; font-weight:600; font-size:15px; cursor:pointer; }
+  .callout { --c:#2563eb; margin:8px 0 0; padding:9px 12px; border-radius:8px; font-size:13px; font-weight:600; line-height:1.45; color:color-mix(in srgb, var(--c) 82%, #000); background:color-mix(in srgb, var(--c) 11%, #fff); border:1px solid color-mix(in srgb, var(--c) 40%, #fff); }
+  .callout:empty { display:none; }
+  .hint { text-align:center; margin:14px 0 8px; }
+  .dl.done:disabled { background:#16a34a; color:#fff; cursor:default; }
+  .dl:disabled { background:#b9c3cc; cursor:not-allowed; filter:none; }
+  .qris { text-align:center; } .qris img { max-width:260px; width:100%; border:1px solid var(--line); border-radius:8px; }
+  .qris-ph { border:2px dashed var(--line); border-radius:8px; padding:36px 10px; color:var(--mute); font-size:13px; }
+  .dl.alt { background:#fff; color:var(--accent); border:1px solid var(--accent); margin-top:0; }
+  .dl:hover { filter:brightness(.95); }
+  .pick-title { font-size:15px; font-weight:700; text-align:center; margin:18px 0 12px; }
+  .pick { display:block; width:100%; text-align:center; margin:0 0 12px; padding:18px 14px; font:inherit; cursor:pointer; border-radius:12px; border:2px solid var(--c); background:color-mix(in srgb, var(--c) 9%, #fff); color:#1b1b1b; }
+  .pick:hover, .pick:focus-visible { background:color-mix(in srgb, var(--c) 18%, #fff); outline:none; }
+  .pk-name { display:block; font-size:22px; font-weight:800; letter-spacing:.06em; color:var(--c); }
+  .pk-info { display:block; font-size:13px; line-height:1.5; margin:6px 0 8px; color:var(--mute); }
+  .pk-price { display:inline-block; font-size:18px; font-weight:800; color:#fff; background:var(--c); border-radius:999px; padding:5px 16px; }
+  .viewnote { margin:3px 0 10px 2px; font-size:11px; font-weight:600; color:#dc2626; text-align:left; line-height:1.3; }
+  .sizebar { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:13px; margin:2px 0 10px; }
+  .note { font-size:12px; color:var(--mute); margin:8px 2px 0; line-height:1.5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>BUAT NAMAMU</h1>
+  <span class="brand">KEYCHAIN NAME TAG 3D</span>
+
+  <section id="picker">
+    <p class="pick-title">Pilih ukuran pesanan</p>
+    <button type="button" class="pick" data-size="kecil" style="--c:#ea580c">
+      <span class="pk-name">KECIL</span>
+      <span class="pk-info">Panjang maks. 60 mm<br>Tinggi huruf 15 mm (maks. 17 mm)<br>Ketebalan 7 mm</span>
+      <span class="pk-price">Rp 7.000</span>
+    </button>
+    <button type="button" class="pick" data-size="besar" style="--c:#2563eb">
+      <span class="pk-name">BESAR</span>
+      <span class="pk-info">Panjang maks. 110 mm<br>Tinggi huruf 15 mm<br>Ketebalan 10 mm</span>
+      <span class="pk-price">Rp 12.000</span>
+    </button>
+  </section>
+
+  <div id="main" hidden>
+  <div class="sizebar"><span>Ukuran: <b id="sizelabel"></b> · <b id="sizeprice"></b></span><button type="button" class="mini" id="changesize">Ganti ukuran</button></div>
+
+  <div class="tabs">
+    <button class="tab on" data-tab="settings">Pengaturan</button>
+    <button class="tab" data-tab="acc">Aksesoris</button>
+    <button class="tab" data-tab="advanced">Lanjutan</button>
+  </div>
+
+  <div class="panel on" id="settings">
+    <div class="card"><label for="name">Nama (maks. 8 huruf)</label><input type="text" id="name" value="Ethan" maxlength="8" autocomplete="off"></div>
+    <div class="card"><label for="font">Font</label>
+      <select id="font"></select>
+    </div>
+    <div class="card"><label for="theme">Warna</label>
+      <select id="theme"><option value="bw">Hitam (bawah) + Putih (atas)</option><option value="wb">Putih (bawah) + Hitam (atas)</option></select>
+      <p class="callout" style="--c:#7c3aed">Warna berbeda coming soon</p>
+      <input type="color" id="c1" value="#1b1b1b" hidden><input type="color" id="c2" value="#f2f2f2" hidden></div>
+    <div class="card"><label for="shape">Bentuk pangkal gantungan</label><select id="shape"><option value="star">Bintang</option><option value="bullet">Peluru</option><option value="shield">Tameng</option><option value="heart">Hati</option><option value="round">Bulat</option></select></div>
+  </div>
+
+  <div class="panel" id="acc">
+    <div class="card"><label for="acctype">Tambah aksesoris</label>
+      <div class="row"><select id="acctype"></select><button class="mini add" id="addacc" style="white-space:nowrap">+ Tambah</button></div>
+      <p class="note">Maksimal 2 aksesoris. Seret di preview 3D atau pakai tombol Kanan / Atas / Bawah. Aksesoris otomatis disambung ke nama dengan pelat tipis dan jaraknya ke nama tidak pernah lebih dari 1 mm.</p></div>
+    <div id="acclist"></div>
+  </div>
+
+  <div class="panel" id="advanced">
+    <div class="card"><label>Jarak huruf</label><div class="row"><input type="range" id="spacing" min="-1.5" max="1" step="0.1" value="-0.1"><output id="o_spacing"></output></div></div>
+    <div class="card"><label>Bevel (sudut membulat)</label><div class="row"><input type="range" id="bevel" min="0" max="1.2" step="0.1" value="0.4"><output id="o_bevel"></output></div></div>
+    <div class="card"><label class="check"><input type="checkbox" id="caps" checked> Huruf kapital</label></div>
+    <div class="card"><label class="check"><input type="checkbox" id="ring" checked> Lubang gantungan</label>
+      <div class="row" style="margin-top:8px"><input type="range" id="ringd" min="8" max="15" step="0.5" value="11"><output id="o_ringd"></output></div></div>
+  </div>
+
+  <div id="view"><div id="dims"></div><div id="hint">seret = putar · scroll = zoom</div></div>
+  <p class="viewnote">* gantungan besi tidak include</p>
+  <p class="callout" style="--c:#ea580c">Anda bisa menambahkan aksesoris di menu ‘Aksesoris’</p>
+  <div class="card" style="margin-top:12px">
+    <label for="fullname">Nama Lengkap</label><input type="text" id="fullname" maxlength="80" autocomplete="name" placeholder="Nama lengkap Anda">
+    <label for="cohort" style="margin-top:10px">Cohort</label><input type="text" id="cohort" maxlength="40" placeholder="Cohort 4">
+    <input type="text" id="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;opacity:0;height:0;width:0">
+  </div>
+
+  <div class="card">
+    <label>Pembayaran: <span style="color:var(--accent)" class="price">Rp 12.000</span> via QRIS</label>
+    <div class="qris"><img id="qris" src="qris.png" alt="QRIS pembayaran" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><div class="qris-ph" hidden>QRIS akan tampil di sini</div></div>
+    <p class="note" style="margin-top:6px">Scan QRIS, bayar <b class="price">Rp 12.000</b>, lalu unggah bukti pembayaran di bawah.</p>
+    <label for="proof" style="margin-top:10px">Bukti pembayaran (gambar)</label>
+    <input type="file" id="proof" accept="image/*" style="font-size:13px">
+    <img id="proofprev" alt="Pratinjau bukti pembayaran" hidden style="max-width:100%;max-height:180px;margin-top:8px;border:1px solid var(--line);border-radius:6px">
+    <p class="note" id="ocrstatus" aria-live="polite" style="margin-top:8px"></p>
+    <label class="check" id="manualwrap" hidden style="margin-top:6px"><input type="checkbox" id="manual"> Nominal sudah benar, kirim untuk diperiksa manual</label>
+  </div>
+
+  <p class="callout hint" id="fillhint" style="--c:#d97706">Isi semua terlebih dahulu</p>
+  <button class="dl" id="order" disabled>PESAN SEKARANG</button>
+  <p class="callout" id="status" aria-live="polite"></p>
+  </div>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
