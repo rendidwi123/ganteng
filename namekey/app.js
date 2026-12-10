@@ -149,7 +149,7 @@ async function rebuild(t, quick) {
   if (!tg) { $('dims').textContent = ''; return; }
   tg.computeBoundingBox();
   let bb = tg.boundingBox;
-  const glyphs = tg.userData.glyphs ? tg.userData.glyphs.map(g => ({ pieces: g.pieces.map(pc => pc.map(poly => poly.map(q => [q[0] - bb.min.x, q[1] - bb.min.y]))) })) : null;
+  const glyphs = tg.userData.glyphs ? tg.userData.glyphs.map(g => ({ polys: g.polys.map(poly => poly.map(q => [q[0] - bb.min.x, q[1] - bb.min.y])) })) : null;
   const cells = tg.userData.cells ? tg.userData.cells.map(c => [c[0] - bb.min.x, c[1] - bb.min.x]) : null;   // rentang x tiap huruf
   tg.translate(-bb.min.x, -bb.min.y, bevOn ? 0 : 0);
   // bevel membuat z mulai dari -bevelThickness; geser agar dasar di Z=0
@@ -281,61 +281,33 @@ async function rebuild(t, quick) {
       let best = null; for (const c of cells) { const d = cx < c[0] ? c[0] - cx : cx > c[1] ? cx - c[1] : 0; if (!best || d < best.d) best = { d, c }; }
       return best && (x1 - x0) <= (best.c[1] - best.c[0]) + 1.5 ? best.c : null;      // hanya untuk bagian kecil (bukan gabungan banyak huruf)
     };
-    const fillGaps = (shrink, minArea, r, ownerGrow, fh, win) => {
-      const comps = compsOf([...base, ...bridges], shrink, minArea);
-      if (comps.length < 2) return 0;
-      const F = unionPaths([...base, ...bridges]);
-      const fillers = clipOp(ClipperLib.ClipType.ctDifference, offs(offs(F, r), -r), F).filter(pa => ClipperLib.Clipper.Orientation(pa) && ClipperLib.Clipper.Area(pa) > 0.3e6);
-      const owners = comps.map(c => offs([c.pts], (shrink / 1000) + 0.25));
-      const ccell = comps.map(c => cellOf(c.pts));
-      const root = comps.map((_, i) => i), find = i => root[i] === i ? i : (root[i] = find(root[i]));
-      const cand = fillers.map(f => { const g = offs([f], 0.2); const hit = []; owners.forEach((ow, i) => { if (clipOp(ClipperLib.ClipType.ctIntersection, g, ow).some(q => Math.abs(ClipperLib.Clipper.Area(q)) > 1e3)) hit.push(i); }); return { f, hit, area: ClipperLib.Clipper.Area(f) }; })
-        .filter(c => c.hit.length >= 2)
-        .filter(c => { const fx = c.f.reduce((s, q) => s + q.X, 0) / c.f.length / 1000; return c.hit.every(i => !ccell[i] || (fx >= ccell[i][0] - 0.6 && fx <= ccell[i][1] + 0.6)); })
-        .map(c => {
-          let per = 0; for (let i = 0; i < c.f.length; i++) { const A = c.f[i], B = c.f[(i + 1) % c.f.length]; per += Math.hypot(A.X - B.X, A.Y - B.Y); }
-          return { ...c, q: Math.round((2 * c.area / per) / 0.25), cx: c.f.reduce((s, q) => s + q.X, 0) / c.f.length };   // q = tebal rata-rata celah (kelipatan 0,25 mm)
-        })
-        .sort((x, y) => (x.q - y.q) || (y.cx - x.cx));      // celah tersempit (celah stensil sungguhan, bukan relung lebar) dulu; bila setara pilih yang di kanan
-      let added = 0;
-      for (const c of cand) {
-        const rs = new Set(c.hit.map(find)); if (rs.size < 2) continue;
-        const [r0, ...rest] = [...rs]; rest.forEach(x => { root[x] = r0; });
-        // diperbesar 0,12 mm agar benar-benar bertumpang tindih dengan bagian huruf (tidak hanya bersinggungan di tepi)
-        // jembatan pendek: hanya sepanjang ~2*win mm di tengah celah, supaya garis celah stensil tetap terlihat dan huruf (mis. diagonal Z) tetap terbaca
-        let fp = [c.f];
-        if (win) {
-          const cx = c.f.reduce((s, q) => s + q.X, 0) / c.f.length, cy = c.f.reduce((s, q) => s + q.Y, 0) / c.f.length;
-          const circle = Array.from({ length: 24 }, (_, k) => ({ X: Math.round(cx + Math.cos(k / 24 * Math.PI * 2) * win * 1000), Y: Math.round(cy + Math.sin(k / 24 * Math.PI * 2) * win * 1000) }));
-          const cut = clipOp(ClipperLib.ClipType.ctIntersection, [c.f], [circle]).filter(pa => ClipperLib.Clipper.Orientation(pa) && ClipperLib.Clipper.Area(pa) > 0.3e6);
-          if (cut.length) fp = cut;
-        }
-        for (const f of offs(fp, 0.12).filter(pa => ClipperLib.Clipper.Orientation(pa))) {
-          const shape = new THREE.Shape(f.map(q => new THREE.Vector2(q.X / 1000, q.Y / 1000)));
-          const g = new THREE.ExtrudeGeometry(shape, { depth: fh, bevelEnabled: false });
-          bridges.push(f); meshes.push(g); if (fh <= p.split + 1e-6) flat.add(g);
-          (window.__fills = window.__fills || []).push({ kind: 'celah', h: fh, pts: f.map(q => [q.X / 1000, q.Y / 1000]) });
-        }
-        added++;
-      }
-      return added;
-    };
     // 1) 5 mm bagian bawah: tiap huruf menyatu seperti huruf biasa. Celah stensil di antara potongan huruf yang sama diisi penuh (hanya setinggi bd);
     //    desain terpisah dari font hanya terlihat di bagian atas. Lubang di dalam huruf (mis. O, A, R) dan celah antar huruf tidak disentuh.
     if (glyphs) for (const g of glyphs) {
-      if (g.pieces.length < 2) continue;
       const toI = poly => { let pts = poly.map(q => ({ X: Math.round(q[0] * 1000), Y: Math.round(q[1] * 1000) })); if (ClipperLib.Clipper.Area(pts) < 0) pts = pts.reverse(); return pts; };
-      const pcs = g.pieces.map(pc => unionPaths(pc.map(toI)));
-      const U = unionPaths(pcs.flat());
-      const fillers = clipOp(ClipperLib.ClipType.ctDifference, offs(offs(U, 2.5), -2.5), U).filter(pa => ClipperLib.Clipper.Orientation(pa) && ClipperLib.Clipper.Area(pa) > 0.3e6);
-      for (const f of fillers) {
-        const grown = offs([f], 0.2);
-        const touch = pcs.filter(pp => clipOp(ClipperLib.ClipType.ctIntersection, grown, pp).some(q => Math.abs(ClipperLib.Clipper.Area(q)) > 1e3)).length;
-        if (touch < 2) continue;                 // bukan celah di antara dua potongan (mis. hanya relung satu potongan)
-        for (const ff of offs([f], 0.12).filter(pa => ClipperLib.Clipper.Orientation(pa))) {
-          const g3 = new THREE.ExtrudeGeometry(new THREE.Shape(ff.map(q => new THREE.Vector2(q.X / 1000, q.Y / 1000))), { depth: bd, bevelEnabled: false });
-          bridges.push(ff); meshes.push(g3); if (bd <= p.split + 1e-6) flat.add(g3);
-          (window.__fills = window.__fills || []).push({ kind: 'celah', h: bd, pts: ff.map(q => [q.X / 1000, q.Y / 1000]) });
+      const gp = g.polys.map(toI);
+      const pcs = compsOf(gp, 0, 0.02).map(c => [c.pts]);      // potongan huruf = bagian alas yang terhubung (alas nyata, sudah termasuk bevel)
+      if (pcs.length < 2) continue;
+      const root = pcs.map((_, i) => i), find = i => root[i] === i ? i : (root[i] = find(root[i]));
+      let U = unionPaths(gp);
+      // isi celah seminimal mungkin: mulai dari radius penutupan terkecil (hanya selebar celah itu sendiri) lalu membesar sampai potongan huruf menyatu;
+      // isian tidak keluar dari bentuk asli (ujung celah yang terbuka tidak diperbesar)
+      for (const r of [0.25, 0.4, 0.55, 0.7, 0.9, 1.2, 1.6, 2.0, 2.5]) {
+        if (new Set(pcs.map((_, i) => find(i))).size < 2) break;
+        const fillers = clipOp(ClipperLib.ClipType.ctDifference, offs(offs(U, r), -r), U).filter(pa => ClipperLib.Clipper.Orientation(pa) && ClipperLib.Clipper.Area(pa) > 0.05e6);
+        for (const f of fillers) {
+          const grown = offs([f], 0.2);
+          const hit = []; pcs.forEach((pp, i) => { if (clipOp(ClipperLib.ClipType.ctIntersection, grown, pp).some(q => Math.abs(ClipperLib.Clipper.Area(q)) > 1e3)) hit.push(i); });
+          const rs = new Set(hit.map(find)); if (rs.size < 2) continue;
+          const [r0, ...rest] = [...rs]; rest.forEach(x => { root[x] = r0; });
+          const keep = unionPaths([...U, f]);                     // bentuk asli + isian
+          U = keep;
+          const keepFat = offs(keep, 0.03);                       // menutup celah mikro (pembulatan) antara isian dan potongan; menonjol maks. 0,03 mm
+          for (const ff of clipOp(ClipperLib.ClipType.ctIntersection, offs([f], 0.12), keepFat).filter(pa => ClipperLib.Clipper.Orientation(pa) && ClipperLib.Clipper.Area(pa) > 0.02e6)) {
+            const g3 = new THREE.ExtrudeGeometry(new THREE.Shape(ff.map(q => new THREE.Vector2(q.X / 1000, q.Y / 1000))), { depth: bd, bevelEnabled: false });
+            bridges.push(ff); meshes.push(g3); if (bd <= p.split + 1e-6) flat.add(g3);
+            (window.__fills = window.__fills || []).push({ kind: 'celah', h: bd, pts: ff.map(q => [q.X / 1000, q.Y / 1000]) });
+          }
         }
       }
     }
@@ -362,8 +334,6 @@ async function rebuild(t, quick) {
       if (comps.length < 2) break;
       link(comps, 3.5, 0);
     }
-    // 2) sambungan yang terlalu tipis (huruf hanya bersentuhan di sudut): isi relung kecil di sekitar sambungan, hanya di setengah bawah agar bentuk atas tidak berubah
-    for (let it = 0; it < 3; it++) if (!fillGaps(NECK * 1000, 1.5, 1.0, NECK, bd)) break;
   }
   const addPair = (g, flatPart, acc) => {
     const lo = new THREE.Mesh(g, flatPart ? matAll : matLow), hi = new THREE.Mesh(g, matHigh);

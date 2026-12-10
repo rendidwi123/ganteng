@@ -84,7 +84,7 @@ export function buildStencil(text, size, depth, spacing = -0.1, stroke = 1.1) {
   parts.forEach(p => p.dispose());
   merged.computeBoundingBox();
   merged.userData.cells = cells.map(c => [c[0] - merged.boundingBox.min.x, c[1] - merged.boundingBox.min.x]);
-  { const bx = merged.boundingBox.min.x, by = merged.boundingBox.min.y; merged.userData.glyphs = glyphs.map(gl => ({ pieces: gl.pieces.map(pc => pc.map(poly => poly.map(q => [q[0] - bx, q[1] - by]))) })); }
+  { const bx = merged.boundingBox.min.x, by = merged.boundingBox.min.y; merged.userData.glyphs = glyphs.map(gl => ({ polys: gl.pieces.flat().map(poly => poly.map(q => [q[0] - bx, q[1] - by])) })); }
   merged.translate(-merged.boundingBox.min.x, -merged.boundingBox.min.y, 0);
   return merged;
 }

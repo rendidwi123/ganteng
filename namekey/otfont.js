@@ -86,16 +86,24 @@ export function buildOT(font, text, size, depth, spacing, bev, solid = 0) {
         depth: Math.max(0.2, depth - 2 * bev), curveSegments: 10,
         bevelEnabled: bevOn, bevelThickness: bev, bevelSize: bev * 0.8, bevelSegments: 2,
       });
-      g.deleteAttribute('uv'); g.computeBoundingBox(); cells.push([g.boundingBox.min.x, g.boundingBox.max.x]); glyphs.push({ pieces: shapes.map(s => [s.getPoints().map(q => [q.x, q.y])]) }); parts.push(g);
+      g.deleteAttribute('uv'); g.computeBoundingBox(); cells.push([g.boundingBox.min.x, g.boundingBox.max.x]); {
+        const pos = g.attributes.position, z0 = g.boundingBox.min.z, polys = [];
+        for (let i = 0; i + 2 < pos.count; i += 3) {
+          if (Math.abs(pos.getZ(i) - z0) > 1e-4 || Math.abs(pos.getZ(i + 1) - z0) > 1e-4 || Math.abs(pos.getZ(i + 2) - z0) > 1e-4) continue;
+          polys.push([[pos.getX(i), pos.getY(i)], [pos.getX(i + 1), pos.getY(i + 1)], [pos.getX(i + 2), pos.getY(i + 2)]]);
+        }
+        glyphs.push({ polys });
+      }
+      parts.push(g);
     }
     x += adv + gap;
   }
   if (!parts.length) return null;
   const m = mergeGeometries(parts.map(p => p.index ? p.toNonIndexed() : p), false);
   parts.forEach(p => p.dispose());
-  m.computeBoundingBox(); const b = m.boundingBox;
+  m.computeBoundingBox(); const b = { min: m.boundingBox.min.clone() };   // salinan: boundingBox ikut berubah setelah translate
   m.translate(-b.min.x, -b.min.y, -b.min.z);
   m.userData.cells = cells.map(c => [c[0] - b.min.x, c[1] - b.min.x]);
-  m.userData.glyphs = glyphs.map(gl => ({ pieces: gl.pieces.map(pc => pc.map(poly => poly.map(q => [q[0] - b.min.x, q[1] - b.min.y]))) }));   // potongan tiap huruf (untuk menyatukan celah stensil di 5 mm bawah)   // rentang x tiap huruf (untuk menjaga celah hanya ditutup di dalam huruf yang sama)
+  m.userData.glyphs = glyphs.map(gl => ({ polys: gl.polys.map(poly => poly.map(q => [q[0] - b.min.x, q[1] - b.min.y])) }));   // alas nyata tiap huruf (untuk menyatukan celah stensil di 5 mm bawah)   // rentang x tiap huruf (untuk menjaga celah hanya ditutup di dalam huruf yang sama)
   return m;
 }
