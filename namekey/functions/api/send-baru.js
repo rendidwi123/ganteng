@@ -42,9 +42,6 @@ export async function onRequestPost({ request, env }) {
   try { form = await request.formData(); } catch { return json({ error: 'Permintaan tidak valid.' }, 400); }
   if (form.get('website')) return json({ ok: true });          // kolom jebakan untuk bot: diabaikan diam-diam
 
-  const nama = clean(form.get('nama'), 80), cohort = clean(form.get('cohort'), 40);
-  if (!nama) return json({ error: 'Nama lengkap wajib diisi.' }, 400);
-  if (!cohort) return json({ error: 'Cohort wajib diisi.' }, 400);
 
   const warnaKey = form.get('warna'), ukuranKey = form.get('ukuran');
   if (!warnaKey || !ukuranKey) return json({ error: 'Halaman Anda versi lama. Muat ulang halaman (tekan Ctrl+Shift+R, atau tutup lalu buka lagi) dan coba lagi.' }, 400);
@@ -58,7 +55,7 @@ export async function onRequestPost({ request, env }) {
   if (!stl || typeof stl === 'string' || stl.size === 0 || stl.size > MAX_BYTES) return json({ error: 'File STL tidak valid (maks. 5 MB).' }, 400);
 
   const model = clean(form.get('name'), 40).replace(/[^\w-]+/g, '_') || 'keychain';
-  const head = `Pesanan (versi baru, tanpa pembayaran)\nNama Lengkap: ${nama}\nCohort: ${cohort}\nWarna: ${warna}\nUkuran: ${ukuran.label}`;
+  const head = `Pesanan (versi baru, tanpa pembayaran)\nNama gantungan: ${model}\nWarna: ${warna}\nUkuran: ${ukuran.label}`;
   const e = await tg(token, 'sendDocument', { chat_id: chat, document: new File([await stl.arrayBuffer()], `${model}.stl`, { type: 'model/stl' }), caption: `${head}\nFile STL: ${model}` });
   if (e) return e;
   return json({ ok: true });

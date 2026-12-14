@@ -415,7 +415,7 @@ const MAX_PROOF = 5 * 1024 * 1024;
 let ocr = { state: 'idle', success: false }, ocrSeq = 0;
 const FREE = !!window.__FREE;   // versi baru (baru.html): tanpa QRIS/bukti bayar
 function orderReady() {
-  if (FREE) return !!($('fullname').value.trim() && $('cohort').value.trim() && $('name').value.trim());
+  if (FREE) return !!$('name').value.trim();
   const f = $('proof').files[0];
   const proofOk = ocr.state === 'ok' || (ocr.state === 'fail' && $('manual').checked);
   return $('fullname').value.trim() && $('cohort').value.trim() && $('name').value.trim() && f && f.type.startsWith('image/') && f.size <= MAX_PROOF && proofOk;
@@ -457,7 +457,7 @@ $('order').addEventListener('click', async () => {
   if (!orderReady()) return;
   const s = makeStl(); if (!s) return say('Nama untuk gantungan masih kosong.', false);
   const fd = new FormData();
-  fd.set('nama', $('fullname').value.trim()); fd.set('cohort', $('cohort').value.trim());
+  if (!FREE) { fd.set('nama', $('fullname').value.trim()); fd.set('cohort', $('cohort').value.trim()); }
   fd.set('name', s.safe); fd.set('stl', s.blob, s.filename); if (!FREE) fd.set('proof', $('proof').files[0]);
   fd.set('ukuran', sizeKey); fd.set('warna', $('theme').value); fd.set('cek', ocr.state === 'ok' ? (ocr.success ? 'ok_success' : 'ok') : 'manual'); fd.set('website', $('website').value);
   $('order').disabled = true; say('Mengirim pesanan…');
