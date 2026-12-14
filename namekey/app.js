@@ -413,7 +413,9 @@ const say = (msg, ok) => { const el = $('status'); el.textContent = msg; el.styl
 // ---- pemesanan: data pemesan + bukti pembayaran -> Telegram pemilik ----
 const MAX_PROOF = 5 * 1024 * 1024;
 let ocr = { state: 'idle', success: false }, ocrSeq = 0;
+const FREE = !!window.__FREE;   // versi baru (baru.html): tanpa QRIS/bukti bayar
 function orderReady() {
+  if (FREE) return !!($('fullname').value.trim() && $('cohort').value.trim() && $('name').value.trim());
   const f = $('proof').files[0];
   const proofOk = ocr.state === 'ok' || (ocr.state === 'fail' && $('manual').checked);
   return $('fullname').value.trim() && $('cohort').value.trim() && $('name').value.trim() && f && f.type.startsWith('image/') && f.size <= MAX_PROOF && proofOk;
@@ -444,11 +446,11 @@ function refreshOrder() {
   else say('');
   const pv = $('proofprev');
   if (f && f.type.startsWith('image/')) { pv.src = URL.createObjectURL(f); pv.hidden = false; } else pv.hidden = true;
-  if ($('order').classList.contains('done')) { $('order').classList.remove('done'); $('order').textContent = 'PESAN SEKARANG'; $('fillhint').hidden = false; }   // data diubah = pesanan baru
+  if ($('order').classList.contains('done')) { $('order').classList.remove('done'); $('order').textContent = FREE ? 'KIRIM KE TELEGRAM' : 'PESAN SEKARANG'; $('fillhint').hidden = false; }   // data diubah = pesanan baru
   $('order').disabled = !orderReady();
 }
 ['fullname', 'cohort', 'name'].forEach(id => $(id).addEventListener('input', refreshOrder));
-$('proof').addEventListener('change', () => { refreshOrder(); runOcr(); });
+$('proof').addEventListener('change', () => { refreshOrder(); if (!FREE) runOcr(); });
 $('manual').addEventListener('change', refreshOrder);
 
 $('order').addEventListener('click', async () => {
@@ -456,11 +458,11 @@ $('order').addEventListener('click', async () => {
   const s = makeStl(); if (!s) return say('Nama untuk gantungan masih kosong.', false);
   const fd = new FormData();
   fd.set('nama', $('fullname').value.trim()); fd.set('cohort', $('cohort').value.trim());
-  fd.set('name', s.safe); fd.set('stl', s.blob, s.filename); fd.set('proof', $('proof').files[0]);
+  fd.set('name', s.safe); fd.set('stl', s.blob, s.filename); if (!FREE) fd.set('proof', $('proof').files[0]);
   fd.set('ukuran', sizeKey); fd.set('warna', $('theme').value); fd.set('cek', ocr.state === 'ok' ? (ocr.success ? 'ok_success' : 'ok') : 'manual'); fd.set('website', $('website').value);
   $('order').disabled = true; say('Mengirim pesanan…');
   try {
-    const r = await fetch('api/send', { method: 'POST', body: fd });
+    const r = await fetch(FREE ? 'api/send-baru' : 'api/send', { method: 'POST', body: fd });
     if (r.ok) {
       say('Mohon ditunggu maksimal 3 hari pengerjaan', true); $('fillhint').hidden = true;
       $('order').textContent = 'PESANAN TERKONFIRMASI'; $('order').classList.add('done');   // tetap nonaktif agar tidak terkirim dua kali
@@ -483,7 +485,7 @@ function chooseSize(key) {
   sizeKey = key; applySize();
   $('picker').hidden = true; $('main').hidden = false;
   resize(); first = true; rebuild();
-  if (changed) { refreshOrder(); if ($('proof').files[0]) runOcr(); renderOcr(); }
+  if (changed) { refreshOrder(); if (!FREE && $('proof').files[0]) runOcr(); renderOcr(); }
 }
 document.querySelectorAll('.pick').forEach(b => b.addEventListener('click', () => chooseSize(b.dataset.size)));
 $('changesize').addEventListener('click', () => { $('main').hidden = true; $('picker').hidden = false; window.scrollTo(0, 0); });
@@ -587,3 +589,11 @@ window.__fp = (mm) => { const polys = footprintPolys(model.children.filter(m => 
 window.__triArea = () => model.children.filter(m => !m.userData.dup).map(m => { const geo = m.geometry, pos = geo.attributes.position, idx = geo.index, n = idx ? idx.count : pos.count; let A = 0; for (let i = 0; i < n; i += 3) { const k = j => idx ? idx.getX(i + j) : i + j; const P = j => [pos.getX(k(j)), pos.getY(k(j)), pos.getZ(k(j))]; const a = P(0), b = P(1), c = P(2); if ([a, b, c].every(q => Math.abs(q[2]) < 1e-4)) A += Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2; } return +A.toFixed(1); });
 window.__ready = () => seq > 0 && model.children.length > 0;
 window.__stl = () => { const s = makeStl(); return s.blob.size; };
+
+// ---- versi baru: unduh STL langsung ----
+if ($('dlstl')) $('dlstl').addEventListener('click', () => {
+  const s = makeStl(); if (!s) return say('Nama untuk gantungan masih kosong.', false);
+  const u = URL.createObjectURL(s.blob), l = document.createElement('a');
+  l.href = u; l.download = s.filename; document.body.appendChild(l); l.click(); l.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 4000); say('File STL diunduh: ' + s.filename, true);
+});
