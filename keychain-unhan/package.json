@@ -1,0 +1,15 @@
+{
+  "name": "keychain-unhan",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=iife --outfile=dist/app.js"
+  },
+  "dependencies": {
+    "clipper-lib": "^6.4.2",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}
