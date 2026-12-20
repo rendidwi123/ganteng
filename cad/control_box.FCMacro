@@ -1,0 +1,117 @@
+# -*- coding: utf-8 -*-
+# Control box: layar 5", tombol emergency, joystick, 2 tiang.
+# Cara pakai: FreeCAD > Macro > Macros... > pilih file ini > Execute
+# (atau buka file ini lewat File > Open, lalu Macro > Execute macro).
+# Semua ukuran (mm) ada di bagian PARAMETER. Ubah di sini lalu jalankan ulang,
+# ATAU edit langsung objeknya di FreeCAD (Property panel > tab Data).
+#
+# Sumbu: X = panjang (kiri-kanan), Y = lebar (depan-belakang), Z = tinggi.
+# Titik (0,0,0) = pojok kiri-depan-bawah box.
+
+import FreeCAD as App
+import Part
+
+V = App.Vector
+
+# ----------------------------- PARAMETER ------------------------------
+# Box
+BOX_L, BOX_W, BOX_H = 180.0, 120.0, 45.0      # panjang, lebar, tinggi
+BOX_FILLET = 2.0                              # radius pembulatan sudut atas (0 = tanpa)
+
+# Layar 5 inch (modul HDMI 5" umumnya PCB ~121 x 76 mm)
+SCR_X, SCR_Y = 12.0, 22.0                     # pojok kiri-depan lekukan layar
+SCR_L, SCR_W = 122.0, 77.0                    # ukuran lekukan
+SCR_DEPTH = 4.0                               # kedalaman lekukan dari permukaan atas
+WIN_L, WIN_W = 110.0, 66.0                    # jendela tembus (area aktif layar)
+
+# Tombol emergency (lubang standar 22 mm)
+EB_X, EB_Y = 156.0, 85.0
+EB_HOLE_D = 22.0
+EB_RING_D, EB_RING_H = 40.0, 1.5              # cincin kuning
+EB_BODY_D, EB_BODY_H = 24.0, 10.0             # badan merah
+EB_CAP_D, EB_CAP_H = 30.0, 8.0                # kepala merah (jamur)
+
+# Joystick
+JS_X, JS_Y = 156.0, 40.0
+JS_PLATE_D, JS_PLATE_DEPTH = 26.0, 1.5        # lekukan bulat di panel
+JS_BASE_D, JS_BASE_H = 12.0, 3.0              # dudukan
+JS_SHAFT_D, JS_SHAFT_H = 4.0, 16.0            # batang
+JS_BALL_D = 9.0                               # bola di ujung
+
+# Dua tiang (antena / pegangan) di sisi belakang
+POST_D, POST_H = 8.0, 45.0                    # tinggi di ATAS permukaan box
+POST_POS = [(22.0, 108.0), (95.0, 108.0)]     # posisi (x, y)
+# ---------------------------------------------------------------------
+
+doc = App.newDocument("ControlBox")
+
+
+def add(name, shape, color=None):
+    obj = doc.addObject("Part::Feature", name)
+    obj.Shape = shape
+    obj.Label = name
+    if color and App.GuiUp:
+        obj.ViewObject.ShapeColor = color
+    return obj
+
+
+def cyl(r, h, x, y, z):
+    return Part.makeCylinder(r, h, V(x, y, z), V(0, 0, 1))
+
+
+# --- Badan box ---
+body = Part.makeBox(BOX_L, BOX_W, BOX_H)
+if BOX_FILLET > 0:
+    try:
+        top_edges = [e for e in body.Edges
+                     if abs(e.BoundBox.ZMin - BOX_H) < 1e-6
+                     and abs(e.BoundBox.ZMax - BOX_H) < 1e-6]
+        body = body.makeFillet(BOX_FILLET, top_edges)
+    except Exception as ex:
+        App.Console.PrintWarning("Fillet dilewati: %s\n" % ex)
+
+# --- Lubang dan lekukan ---
+cuts = []
+# lekukan layar
+cuts.append(Part.makeBox(SCR_L, SCR_W, SCR_DEPTH + 1,
+                         V(SCR_X, SCR_Y, BOX_H - SCR_DEPTH)))
+# jendela tembus layar (rongga di bawah lekukan)
+wx = SCR_X + (SCR_L - WIN_L) / 2
+wy = SCR_Y + (SCR_W - WIN_W) / 2
+cuts.append(Part.makeBox(WIN_L, WIN_W, BOX_H, V(wx, wy, 0)))
+# lubang tombol emergency
+cuts.append(cyl(EB_HOLE_D / 2, BOX_H + 1, EB_X, EB_Y, 0))
+# lekukan joystick
+cuts.append(cyl(JS_PLATE_D / 2, JS_PLATE_DEPTH + 1, JS_X, JS_Y, BOX_H - JS_PLATE_DEPTH))
+
+for c in cuts:
+    body = body.cut(c)
+
+box_obj = add("Box", body, (0.55, 0.55, 0.55))
+
+# --- Tombol emergency ---
+add("EB_Ring", cyl(EB_RING_D / 2, EB_RING_H, EB_X, EB_Y, BOX_H), (1.0, 0.85, 0.0))
+eb = cyl(EB_BODY_D / 2, EB_BODY_H, EB_X, EB_Y, BOX_H + EB_RING_H)
+cap = cyl(EB_CAP_D / 2, EB_CAP_H, EB_X, EB_Y, BOX_H + EB_RING_H + EB_BODY_H - 2)
+add("EB_Button", eb.fuse(cap).removeSplitter(), (0.85, 0.05, 0.05))
+
+# --- Joystick ---
+z0 = BOX_H - JS_PLATE_DEPTH
+js = cyl(JS_BASE_D / 2, JS_BASE_H, JS_X, JS_Y, z0)
+js = js.fuse(cyl(JS_SHAFT_D / 2, JS_SHAFT_H, JS_X, JS_Y, z0 + JS_BASE_H))
+js = js.fuse(Part.makeSphere(JS_BALL_D / 2, V(JS_X, JS_Y, z0 + JS_BASE_H + JS_SHAFT_H)))
+add("Joystick", js.removeSplitter(), (0.35, 0.35, 0.35))
+
+# --- Dua tiang dengan ujung bulat ---
+for i, (px, py) in enumerate(POST_POS, start=1):
+    r = POST_D / 2
+    p = cyl(r, POST_H - r, px, py, BOX_H - 5)          # menancap 5 mm ke dalam
+    p = p.fuse(Part.makeSphere(r, V(px, py, BOX_H - 5 + POST_H - r)))
+    add("Post%d" % i, p.removeSplitter(), (0.6, 0.6, 0.6))
+
+doc.recompute()
+
+if App.GuiUp:
+    import FreeCADGui as Gui
+    Gui.ActiveDocument.ActiveView.viewIsometric()
+    Gui.SendMsgToActiveView("ViewFit")
