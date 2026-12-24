@@ -25,4 +25,10 @@ button{padding:7px 12px;border:1px solid #c9cdd6;background:#fff;border-radius:6
 button:hover{background:#f0f2f5}
 button.primary{background:#2d4a22;border-color:#2d4a22;color:#fff}
 button.primary:hover{background:#253d1c}
-@media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:auto 60vh;height:auto}aside{border-right:0}}
+@media(max-width:760px){
+  body{grid-template-columns:1fr;height:auto;overflow:auto;display:flex;flex-direction:column}
+  main{order:-1;position:sticky;top:0;z-index:2;background:#fff;height:62vh}
+  aside{border-right:0;border-top:1px solid #dde0e6;overflow:visible}
+  .bar{padding:8px 10px}
+  button{padding:9px 12px}
+}

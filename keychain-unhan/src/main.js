@@ -140,7 +140,14 @@ $('presets').addEventListener('change', (e) => {
 document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
 
 // ---------- Ekspor ----------
-function download(blob, filename) {
+// Di artifact claude.ai unduhan lewat kemampuan "downloads"; di buka lokal pakai tautan biasa.
+let cap = null;
+Promise.resolve(window.claude?.use?.('downloads')).then((c) => { cap = c; }).catch(() => {});
+async function download(blob, filename) {
+  if (cap) {
+    try { await cap.save({ filename, data: blob }); } catch (e) { if (e?.code !== 'declined') console.warn(e); }
+    return;
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = filename;
